@@ -15,7 +15,7 @@ Cases live in `cases/<area>/<topic>.json`, one folder per area of the spec:
 | `cel` | Conditions (Format 10) |
 | `knowledge` | Who knows a part (Format 7.4, 11.5) |
 | `roots` | Roots made from openings (Format 6.3, 11.1) |
-| `sessions` | Session lines, the head, players and the cast (Format 11) |
+| `sessions` | Session lines, players and the cast (Format 11) |
 | `checks` | Checks and unknown fields (Format 13, 15.3) |
 | `parsing` | Raw files (Format 2.2, 11, 12, 13, 14, 15.2, 15.3) |
 | `examples` | The spec's worked examples |
