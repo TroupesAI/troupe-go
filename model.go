@@ -184,6 +184,15 @@ type Session struct {
 	Messages []Message // in line order
 }
 
+// Head returns the ID of the last message on s's current path (Format 11):
+// its header's head, else its last message line's, or "" when it has none.
+func (s *Session) Head() string {
+	if s.Header.Head == "" && len(s.Messages) > 0 {
+		return s.Messages[len(s.Messages)-1].ID
+	}
+	return s.Header.Head
+}
+
 // SessionHeader is the first line of a session (Format 11).
 type SessionHeader struct {
 	Schema     string         `json:"$schema,omitempty"`
@@ -195,7 +204,7 @@ type SessionHeader struct {
 	Characters []Character    `json:"characters,omitempty"`
 	Players    []string       `json:"players,omitempty"`
 	Worlds     []World        `json:"worlds,omitempty"`
-	Head       string         `json:"head,omitempty"`
+	Head       string         `json:"head,omitempty"` // "" for the last message line (Session.Head)
 	Ext        jsontext.Value `json:"ext,omitzero"`
 }
 

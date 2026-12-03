@@ -79,3 +79,21 @@ func TestMarshalModel(t *testing.T) {
 		}
 	}
 }
+
+// A session's head defaults to its last message line (Format 11).
+func TestSessionHead(t *testing.T) {
+	messages := []troupe.Message{{ID: "1"}, {ID: "2"}}
+	for _, c := range []struct {
+		name    string
+		session troupe.Session
+		want    string
+	}{
+		{"the header's head", troupe.Session{Header: troupe.SessionHeader{Head: "1"}, Messages: messages}, "1"},
+		{"the last message line", troupe.Session{Messages: messages}, "2"},
+		{"no messages", troupe.Session{}, ""},
+	} {
+		if got := c.session.Head(); got != c.want {
+			t.Errorf("%s: Head() = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
