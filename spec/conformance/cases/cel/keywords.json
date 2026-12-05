@@ -253,6 +253,28 @@
         ]
       },
       {
+        "id": "c3",
+        "parent": "c2",
+        "from": "player",
+        "content": [
+          {
+            "speaker": "p",
+            "text": "Still nothing."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "parent": "c3",
+        "from": "player",
+        "content": [
+          {
+            "speaker": "p",
+            "text": "I give up."
+          }
+        ]
+      },
+      {
         "id": "h1",
         "from": "player",
         "content": [
@@ -468,9 +490,16 @@
     {
       "type": "cel",
       "name": "four messages are scanned by default",
-      "at": "c2",
+      "at": "c3",
       "expr": "hit('lantern')",
       "expect": true
+    },
+    {
+      "type": "cel",
+      "name": "and no more",
+      "at": "c4",
+      "expr": "hit('lantern')",
+      "expect": false
     },
     {
       "type": "cel",
