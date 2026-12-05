@@ -24,10 +24,10 @@ func (a *ActiveEntry) Ref() string {
 	return a.Owner + "/" + a.Entry.ID
 }
 
-// Priority returns the entry's priority, 50 when it has none (Format 7).
+// Priority returns the entry's priority, DefaultPriority when it has none.
 func (a *ActiveEntry) Priority() int {
 	if a.Entry.Priority == nil {
-		return 50
+		return DefaultPriority
 	}
 	return *a.Entry.Priority
 }
@@ -165,7 +165,7 @@ func (p *Point) activates(a *ActiveEntry, retrieved bool) bool {
 			return false
 		}
 	}
-	depth := 4
+	depth := DefaultScanDepth
 	if e.ScanDepth != nil {
 		depth = *e.ScanDepth
 	}
@@ -249,7 +249,9 @@ func rank(a *ActiveEntry) int {
 	return r
 }
 
-// weight returns e's weight, 1 when it has none.
+// weight returns e's weight, DefaultWeight when it has none or, in a document
+// that doesn't conform, one below 1, so a group's total stays positive for
+// Int64N.
 func weight(e *Entry) int64 {
-	return int64(max(e.Weight, 1))
+	return int64(max(e.Weight, DefaultWeight))
 }

@@ -107,6 +107,14 @@ type Opening struct {
 	Ext     jsontext.Value            `json:"ext,omitzero"`
 }
 
+// The values an entry's fields take when it doesn't give them (Format 7).
+const (
+	DefaultScanDepth = 4
+	DefaultChance    = 100
+	DefaultWeight    = 1
+	DefaultPriority  = 50
+)
+
 // Entry is an entry (Format 7).
 type Entry struct {
 	ID          string         `json:"id"`
@@ -115,14 +123,14 @@ type Entry struct {
 	Keywords    []string       `json:"keywords,omitempty"`
 	Retrievable bool           `json:"retrievable,omitzero"`
 	When        string         `json:"when,omitempty"`
-	ScanDepth   *int           `json:"scanDepth,omitzero"` // nil for 4
+	ScanDepth   *int           `json:"scanDepth,omitzero"` // nil for DefaultScanDepth
 	Once        bool           `json:"once,omitzero"`
 	Sticky      int64          `json:"sticky,omitzero"`   // 0 for none
 	Cooldown    int64          `json:"cooldown,omitzero"` // 0 for none
-	Chance      *int           `json:"chance,omitzero"`   // a percent; nil for 100
+	Chance      *int           `json:"chance,omitzero"`   // a percent; nil for DefaultChance
 	Group       string         `json:"group,omitempty"`
-	Weight      int            `json:"weight,omitzero"`    // 0 for 1
-	Priority    *int           `json:"priority,omitzero"`  // nil for 50
+	Weight      int            `json:"weight,omitzero"`    // 0 for DefaultWeight
+	Priority    *int           `json:"priority,omitzero"`  // nil for DefaultPriority
 	Position    string         `json:"position,omitempty"` // "system" or "context"; "" for context, unless Depth is set
 	Depth       *int64         `json:"depth,omitzero"`
 	KnownBy     []string       `json:"knownBy,omitempty"` // nil for everyone

@@ -89,9 +89,9 @@ var errCondition = errors.New("troupe: the condition is a CEL_ERROR")
 
 // Eval evaluates the condition expr of an entry owned by self, a character,
 // world or scenario ID, or "session" for a session entry, which scans
-// scanDepth messages: the entry's, 4 when it has none (Format 7.2, 10). It
-// returns an error only when expr is a CEL_ERROR; a runtime error makes the
-// condition false.
+// scanDepth messages: the entry's, DefaultScanDepth when it has none (Format
+// 7.2, 10). It returns an error only when expr is a CEL_ERROR; a runtime error
+// makes the condition false.
 func (p *Point) Eval(expr, self string, scanDepth int) (bool, error) {
 	prg, err := p.play.program(expr, self)
 	if err != nil {

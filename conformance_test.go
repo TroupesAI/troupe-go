@@ -342,7 +342,7 @@ func runCel(c *testCase, tc test, expect any) error {
 	if err != nil {
 		return err
 	}
-	self, scanDepth := tc.Self, 4
+	self, scanDepth := tc.Self, troupe.DefaultScanDepth
 	if self == "" {
 		self = c.scenario(s)
 	}
