@@ -205,3 +205,54 @@ func TestCheckUndoOrder(t *testing.T) {
 		t.Errorf("Check = %v, want %v", got, want)
 	}
 }
+
+// A character's or world's texts and conditions are checked against each
+// scenario that uses it, or against none when no scenario does (Format 10.2).
+// A character without an ID, and all but the first with an ID, are never in
+// use.
+func TestCheckScenarioUses(t *testing.T) {
+	bell := `"variables":[{"id":"bell","type":"int","description":"b"}]`
+	character := `"name":"Kai","description":"{{state.bell}}","entries":[{"id":"e","text":"t","when":"state.bell > 1"}]`
+	world := `"name":"W","description":"{{state.bell}}","entries":[{"id":"e","text":"t","when":"state.bell > 1"}]`
+	for _, c := range []struct {
+		name, story string
+		at          string // the object whose text and condition fail; "" for none
+	}{
+		{"every scenario declares it", `"characters":[{"id":"kai",` + character + `}],
+			"scenarios":[{"id":"s",` + bell + `},{"id":"r",` + bell + `}]`, ""},
+		{"a scenario with other variables", `"characters":[{"id":"kai",` + character + `}],
+			"scenarios":[{"id":"s",` + bell + `},{"id":"r","variables":[{"id":"gong","type":"int","description":"g"}]}]`, "/characters/0"},
+		{"a scenario without variables", `"characters":[{"id":"kai",` + character + `}],
+			"scenarios":[{"id":"s",` + bell + `},{"id":"r"}]`, "/characters/0"},
+		{"only a scenario that doesn't use it lacks it", `"characters":[{"id":"kai",` + character + `}],
+			"scenarios":[{"id":"s","cast":[{},{"character":"kai"}],` + bell + `},{"id":"r","cast":[{}]}]`, ""},
+		{"no scenario uses it", `"characters":[{"id":"kai",` + character + `}],
+			"scenarios":[{"id":"s","cast":[{}],` + bell + `}]`, "/characters/0"},
+		{"a character without an ID", `"characters":[{` + character + `}],
+			"scenarios":[{"id":"s",` + bell + `}]`, "/characters/0"},
+		{"a character with another's ID", `"characters":[{"id":"kai","name":"Kai","description":"d"},{"id":"kai",` + character + `}],
+			"scenarios":[{"id":"s",` + bell + `}]`, "/characters/1"},
+		{"a world", `"worlds":[{"id":"w",` + world + `}],
+			"scenarios":[{"id":"s","worlds":["w"],` + bell + `},{"id":"r","worlds":[]}]`, ""},
+		{"a world without an ID", `"worlds":[{"id":"",` + world + `}],
+			"scenarios":[{"id":"s","worlds":[""],` + bell + `}]`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, _, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story",` + c.story + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []troupe.Diagnostic
+			if c.at != "" {
+				want = []troupe.Diagnostic{
+					{Code: troupe.CodeUnknownMacro, Pointer: c.at + "/description"},
+					{Code: troupe.CodeCELError, Pointer: c.at + "/entries/0/when"},
+				}
+			}
+			got := slices.DeleteFunc(troupe.Check(st, nil), func(d troupe.Diagnostic) bool { return d.Code == troupe.CodeDuplicateID })
+			if !slices.Equal(got, want) {
+				t.Errorf("Check = %v, want %v", got, want)
+			}
+		})
+	}
+}

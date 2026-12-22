@@ -130,18 +130,35 @@ type Program struct {
 	keywords []string // the keywords its hit() calls take
 }
 
-// Compile compiles a condition. It fails when the condition is a CEL_ERROR:
-// it doesn't parse or type-check, isn't a bool, or breaks a rule of Format
-// 10.2.
-func (e *Env) Compile(expr string) (*Program, error) {
-	parsed, iss := e.env.Parse(expr)
+// Parsed is a condition that parses.
+type Parsed struct {
+	ast *cel.Ast
+	// expr is what ast holds before a type check, which rewrites it in place.
+	expr *ast.AST
+}
+
+// Parse parses a condition, to compile in any number of environments, one at
+// a time. It fails when the condition is a CEL_ERROR in all of them.
+func Parse(expr string) (*Parsed, error) {
+	parsed, iss := parseEnv().Parse(expr)
 	if iss.Err() != nil {
 		return nil, iss.Err()
 	}
 	if dotted(parsed.NativeRep().Expr()) {
 		return nil, errors.New("condition: a field name holds a dot")
 	}
-	a, iss := e.env.Check(parsed)
+	return &Parsed{ast: parsed}, nil
+}
+
+// Compile compiles a condition. It fails when the condition is a CEL_ERROR:
+// it doesn't type-check, isn't a bool, or breaks a rule of Format 10.2.
+func (e *Env) Compile(p *Parsed) (*Program, error) {
+	if p.expr == nil {
+		p.expr = ast.Copy(p.ast.NativeRep())
+	} else {
+		*p.ast.NativeRep() = *ast.Copy(p.expr)
+	}
+	a, iss := e.env.Check(p.ast)
 	if iss.Err() != nil {
 		return nil, iss.Err()
 	}
@@ -152,15 +169,15 @@ func (e *Env) Compile(expr string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Program{prg: prg}
+	out := &Program{prg: prg}
 	ast.PreOrderVisit(a.NativeRep().Expr(), ast.NewExprVisitor(func(x ast.Expr) {
 		if x.Kind() == ast.CallKind && x.AsCall().FunctionName() == operators.Index {
 			if args := x.AsCall().Args(); args[0].Kind() == ast.IdentKind && args[0].AsIdent() == hits {
-				p.keywords = append(p.keywords, string(args[1].AsLiteral().(types.String)))
+				out.keywords = append(out.keywords, string(args[1].AsLiteral().(types.String)))
 			}
 		}
 	}))
-	return p, nil
+	return out, nil
 }
 
 // dotted reports whether x selects a field whose name holds a dot, which only
