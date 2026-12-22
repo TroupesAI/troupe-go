@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,24 @@ import (
 //go:embed spec/schemas/*.json
 var schemaFiles embed.FS
 
+// imagePattern is the schema's pattern of a data: URI. Regexp takes over a
+// second to match it against the largest a story holds, so imageRegexp does.
+const imagePattern = `^data:image/(png|jpeg|webp|avif|gif);base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$`
+
+type imageRegexp struct{}
+
+func (imageRegexp) String() string { return imagePattern }
+
+func (imageRegexp) MatchString(s string) bool {
+	prefix := dataURI.FindString(s)
+	data := s[len(prefix):]
+	if prefix == "" || data == "" || len(data)%4 != 0 {
+		return false
+	}
+	data = strings.TrimSuffix(strings.TrimSuffix(data, "="), "=")
+	return strings.TrimLeft(data, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") == ""
+}
+
 type schemaSet struct {
 	story, header, message *jsonschema.Schema
 	image                  *jsonschema.Schema // a field that holds a file
@@ -27,6 +46,14 @@ type schemaSet struct {
 var schemas = sync.OnceValue(func() schemaSet {
 	c := jsonschema.NewCompiler()
 	c.AssertFormat()
+	image := false
+	c.UseRegexpEngine(func(p string) (jsonschema.Regexp, error) {
+		if p == imagePattern {
+			image = true
+			return imageRegexp{}, nil
+		}
+		return regexp.Compile(p)
+	})
 	ids := map[string]string{}
 	for _, name := range []string{"story", "session-header", "message"} {
 		f, err := schemaFiles.Open("spec/schemas/" + name + ".schema.json")
@@ -42,12 +69,16 @@ var schemas = sync.OnceValue(func() schemaSet {
 			panic(err)
 		}
 	}
-	return schemaSet{
+	set := schemaSet{
 		story:   c.MustCompile(ids["story"]),
 		header:  c.MustCompile(ids["session-header"]),
 		message: c.MustCompile(ids["message"]),
 		image:   c.MustCompile(ids["story"] + "#/$defs/image"),
 	}
+	if !image {
+		panic("troupe: the schema's pattern of a data: URI isn't imagePattern")
+	}
+	return set
 })
 
 // validate validates doc against sch, reporting each unknown property as
