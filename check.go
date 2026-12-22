@@ -195,7 +195,7 @@ func (c *checker) owners(at place, characters []Character, worlds []World) {
 // has in use against its variables, and those of characters and worlds no
 // scenario uses against none (Format 10.2).
 func (c *checker) scenarios() {
-	usedCharacters, usedWorlds := make([]bool, len(c.st.Characters)), make([]bool, len(c.st.Worlds))
+	characters, worlds := &usage{named: map[string][]*Scenario{}}, &usage{named: map[string][]*Scenario{}}
 	for i := range c.st.Scenarios {
 		sc, p := &c.st.Scenarios[i], ptr("", "scenarios", i)
 		c.unique(c.seenOwners, sc.ID, inStory, ptr(p, "id"))
@@ -207,7 +207,7 @@ func (c *checker) scenarios() {
 			}
 		}
 		// A scenario names each character and world once.
-		cast, worlds, openings := map[string]bool{}, map[string]bool{}, map[string]bool{}
+		cast, scenarioWorlds, openings := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for j, m := range sc.Cast {
 			c.unique(cast, m.Character, inStory, ptr(p, "cast", j, "character"))
 			if m.Character != "" && c.characters[m.Character] == nil {
@@ -216,7 +216,8 @@ func (c *checker) scenarios() {
 		}
 		if sc.Worlds != nil {
 			for j, w := range *sc.Worlds {
-				c.unique(worlds, w, inStory, ptr(p, "worlds", j))
+				c.unique(scenarioWorlds, w, inStory, ptr(p, "worlds", j))
+				scenarioWorlds[w] = true // "" too, which unique leaves out
 				if c.worlds[w] == nil {
 					c.report(CodeUnknownWorld, inStory, ptr(p, "worlds", j))
 				}
@@ -228,41 +229,76 @@ func (c *checker) scenarios() {
 		}
 		c.entries(inStory, p, sc.Entries)
 		c.initials(inStory, p, sc.Variables)
-		scope := newScope(c.st, nil, i)
-		c.openings(scope)
+		c.openings(newScope(c.st, nil, i))
 
-		c.text(inStory, ptr(p, "premise"), sc.Premise, sc, sc.own())
-		c.text(inStory, ptr(p, "briefing"), sc.Briefing, sc, sc.own())
+		in := []*Scenario{sc}
+		c.text(inStory, ptr(p, "premise"), sc.Premise, in, sc.own())
+		c.text(inStory, ptr(p, "briefing"), sc.Briefing, in, sc.own())
 		for j, m := range sc.Cast {
-			c.text(inStory, ptr(p, "cast", j, "notes"), m.Notes, sc, sc.own())
+			c.text(inStory, ptr(p, "cast", j, "notes"), m.Notes, in, sc.own())
 		}
-		c.ownerUses(inStory, p, sc.Entries, sc, sc.own())
+		c.ownerUses(inStory, p, sc.Entries, in, sc.own())
 		for j, o := range sc.Openings {
-			c.partUses(inStory, ptr(p, "openings", j, "content"), o.Content, sc, sc.own())
+			c.partUses(inStory, ptr(p, "openings", j, "content"), o.Content, in, sc.own())
 		}
-		for j := range c.st.Characters {
-			if scope.characters[c.st.Characters[j].ID] == &c.st.Characters[j] {
-				usedCharacters[j] = true
-				c.characterUses(inStory, ptr("", "characters", j), &c.st.Characters[j], sc)
-			}
+
+		if sc.Cast == nil {
+			characters.every = addUse(characters.every, sc)
 		}
-		for j := range c.st.Worlds {
-			if scope.worlds[c.st.Worlds[j].ID] == &c.st.Worlds[j] {
-				usedWorlds[j] = true
-				c.worldUses(inStory, ptr("", "worlds", j), &c.st.Worlds[j], sc)
-			}
+		for id := range cast {
+			characters.named[id] = addUse(characters.named[id], sc)
+		}
+		if sc.Worlds == nil {
+			worlds.every = addUse(worlds.every, sc)
+		}
+		for id := range scenarioWorlds {
+			worlds.named[id] = addUse(worlds.named[id], sc)
 		}
 	}
+	// As newScope has it, an ID names the first object that has it, and no
+	// character without an ID is in use.
+	unused := []*Scenario{nil}
 	for j := range c.st.Characters {
-		if !usedCharacters[j] {
-			c.characterUses(inStory, ptr("", "characters", j), &c.st.Characters[j], nil)
+		ch, in := &c.st.Characters[j], unused
+		if ch.ID != "" && c.characters[ch.ID] == ch {
+			in = characters.of(ch.ID)
 		}
+		c.characterUses(inStory, ptr("", "characters", j), ch, in)
 	}
 	for j := range c.st.Worlds {
-		if !usedWorlds[j] {
-			c.worldUses(inStory, ptr("", "worlds", j), &c.st.Worlds[j], nil)
+		w, in := &c.st.Worlds[j], unused
+		if c.worlds[w.ID] == w {
+			in = worlds.of(w.ID)
 		}
+		c.worldUses(inStory, ptr("", "worlds", j), w, in)
 	}
+}
+
+// usage holds the scenarios that have each character, or each world, in use,
+// so each text and condition is parsed once for them all. Those without
+// variables declare the same, so a nil one, held first, stands for them all.
+type usage struct {
+	every []*Scenario // those that use every character, or every world
+	named map[string][]*Scenario
+}
+
+func addUse(in []*Scenario, sc *Scenario) []*Scenario {
+	if len(sc.Variables) > 0 {
+		return append(in, sc)
+	}
+	if len(in) > 0 && in[0] == nil {
+		return in
+	}
+	return slices.Insert(in, 0, nil)
+}
+
+// of returns the scenarios that use the character or world id: when there
+// are none, a nil one (Format 10.2).
+func (u *usage) of(id string) []*Scenario {
+	if in := slices.Concat(u.every, u.named[id]); len(in) > 0 {
+		return in
+	}
+	return []*Scenario{nil}
 }
 
 // session checks a session's header and messages, after its characters and
@@ -314,75 +350,79 @@ func (c *checker) session(scenario int) {
 	// A session's characters, worlds and entries are checked against its
 	// scenario, and so are roots made from its openings, where own means
 	// state. A session entry has no own (Format 8.2).
+	in := []*Scenario{scope.scenario}
 	for i := range h.Characters {
-		c.characterUses(inHeader, ptr("", "characters", i), &h.Characters[i], scope.scenario)
+		c.characterUses(inHeader, ptr("", "characters", i), &h.Characters[i], in)
 	}
 	for i := range h.Worlds {
-		c.worldUses(inHeader, ptr("", "worlds", i), &h.Worlds[i], scope.scenario)
+		c.worldUses(inHeader, ptr("", "worlds", i), &h.Worlds[i], in)
 	}
 	for i := range s.Messages {
 		m := &s.Messages[i]
-		c.ownerUses(inMessage(i, m), "", m.Entries, scope.scenario, ownVars{})
+		c.ownerUses(inMessage(i, m), "", m.Entries, in, ownVars{})
 		if m.Parent == "" && m.Opening != "" {
-			c.partUses(inMessage(i, m), "/content", m.Content, scope.scenario, scope.scenario.own())
+			c.partUses(inMessage(i, m), "/content", m.Content, in, scope.scenario.own())
 		}
 	}
 }
 
 // characterUses checks the macros in a character's texts, and its entries'
-// conditions, owned by it, against scenario's variables.
-func (c *checker) characterUses(at place, p jsontext.Pointer, ch *Character, scenario *Scenario) {
-	c.text(at, ptr(p, "description"), ch.Description, scenario, ch.own())
-	c.text(at, ptr(p, "summary"), ch.Summary, scenario, ch.own())
+// conditions, owned by it, against the variables of the scenarios in.
+func (c *checker) characterUses(at place, p jsontext.Pointer, ch *Character, in []*Scenario) {
+	c.text(at, ptr(p, "description"), ch.Description, in, ch.own())
+	c.text(at, ptr(p, "summary"), ch.Summary, in, ch.own())
 	for i, exchange := range ch.Examples {
 		for j, l := range exchange {
-			c.text(at, ptr(p, "examples", i, j, "text"), l.Text, scenario, ch.own())
+			c.text(at, ptr(p, "examples", i, j, "text"), l.Text, in, ch.own())
 		}
 	}
-	c.ownerUses(at, p, ch.Entries, scenario, ch.own())
+	c.ownerUses(at, p, ch.Entries, in, ch.own())
 }
 
 // worldUses checks the macros in a world's texts, and its entries'
-// conditions, owned by it, against scenario's variables.
-func (c *checker) worldUses(at place, p jsontext.Pointer, w *World, scenario *Scenario) {
-	c.text(at, ptr(p, "description"), w.Description, scenario, w.own())
+// conditions, owned by it, against the variables of the scenarios in.
+func (c *checker) worldUses(at place, p jsontext.Pointer, w *World, in []*Scenario) {
+	c.text(at, ptr(p, "description"), w.Description, in, w.own())
 	for i, l := range w.Locations {
-		c.text(at, ptr(p, "locations", i, "description"), l.Description, scenario, w.own())
+		c.text(at, ptr(p, "locations", i, "description"), l.Description, in, w.own())
 	}
-	c.ownerUses(at, p, w.Entries, scenario, w.own())
+	c.ownerUses(at, p, w.Entries, in, w.own())
 }
 
 // ownerUses checks the macros in the texts of an owner's entries and the
 // descriptions of its variables, own, and its entries' conditions.
-func (c *checker) ownerUses(at place, p jsontext.Pointer, entries []Entry, scenario *Scenario, own ownVars) {
+func (c *checker) ownerUses(at place, p jsontext.Pointer, entries []Entry, in []*Scenario, own ownVars) {
 	for i, e := range entries {
-		c.text(at, ptr(p, "entries", i, "text"), e.Text, scenario, own)
-		c.condition(at, ptr(p, "entries", i, "when"), e.When, scenario, own)
+		c.text(at, ptr(p, "entries", i, "text"), e.Text, in, own)
+		c.condition(at, ptr(p, "entries", i, "when"), e.When, in, own)
 	}
 	for i, v := range own.list() {
-		c.text(at, ptr(p, "variables", i, "description"), v.Description, scenario, own)
+		c.text(at, ptr(p, "variables", i, "description"), v.Description, in, own)
 	}
 }
 
 // partUses checks the macros in the text and alt of the parts at p.
-func (c *checker) partUses(at place, p jsontext.Pointer, parts []Part, scenario *Scenario, own ownVars) {
+func (c *checker) partUses(at place, p jsontext.Pointer, parts []Part, in []*Scenario, own ownVars) {
 	for i, part := range parts {
-		c.text(at, ptr(p, i, "text"), part.Text, scenario, own)
-		c.text(at, ptr(p, i, "alt"), part.Alt, scenario, own)
+		c.text(at, ptr(p, i, "text"), part.Text, in, own)
+		c.text(at, ptr(p, i, "alt"), part.Alt, in, own)
 	}
 }
 
 // condition checks a condition, with own the variables own names in it,
-// against scenario's variables, when it isn't nil, and those of every
-// character and world (Format 10.2): a condition that doesn't compile is
-// CEL_ERROR.
-func (c *checker) condition(at place, p jsontext.Pointer, expr string, scenario *Scenario, own ownVars) {
+// against the variables of each scenario of in, when it isn't nil, and those
+// of every character and world (Format 10.2): a condition that doesn't compile
+// is CEL_ERROR.
+func (c *checker) condition(at place, p jsontext.Pointer, expr string, in []*Scenario, own ownVars) {
 	if expr == "" {
 		return
 	}
-	env, err := c.env(scenario, own)
-	if err == nil {
-		_, err = env.Compile(expr)
+	parsed, err := condition.Parse(expr)
+	for i := 0; err == nil && i < len(in); i++ {
+		var env *condition.Env
+		if env, err = c.env(in[i], own); err == nil {
+			_, err = env.Compile(parsed)
+		}
 	}
 	if err != nil {
 		c.report(CodeCELError, at, p)
@@ -410,6 +450,9 @@ func (c *checker) env(scenario *Scenario, own ownVars) (*condition.Env, error) {
 		}
 		c.envs[key{scenario, ownVars{}, c.s != nil}] = base
 	}
+	if len(own.list()) == 0 {
+		return base, nil
+	}
 	e, err := base.With(ownDeclarations(own))
 	if err != nil {
 		return nil, err
@@ -420,14 +463,15 @@ func (c *checker) env(scenario *Scenario, own ownVars) (*condition.Env, error) {
 
 // text checks the macros in a text where they resolve, at p: each is a macro,
 // and names a declared variable, as Format 10.2 counts declarations with the
-// variables of scenario, when it isn't nil (Format 9, 15.3).
-func (c *checker) text(at place, p jsontext.Pointer, text string, scenario *Scenario, own ownVars) {
+// variables of each scenario of in, when it isn't nil (Format 9, 15.3).
+func (c *checker) text(at place, p jsontext.Pointer, text string, in []*Scenario, own ownVars) {
 	tokens, unknown := macro.Parse(text)
 	for _, t := range tokens {
 		if t.Kind == macro.State || t.Kind == macro.Own {
-			if _, _, _, ok := c.declared(scenario, own, t.Kind == macro.Own, t.Path); !ok {
-				unknown = true
-			}
+			unknown = unknown || slices.ContainsFunc(in, func(sc *Scenario) bool {
+				_, _, _, ok := c.declared(sc, own, t.Kind == macro.Own, t.Path)
+				return !ok
+			})
 		}
 	}
 	if unknown {
@@ -657,7 +701,8 @@ func (c *checker) messages(sc *scope) {
 	undo := make([][]edit, len(msgs))
 	// Session entries apply from the message that adds them onward on its
 	// path, the latest per ID, and disabled removes one (Format 11.3).
-	disabled := map[string][]bool{} // per ID, each entry adding it on the path
+	disabled := map[string][]bool{}         // per ID, each entry adding it on the path
+	entries := map[string]map[string]bool{} // the IDs of entries, by owner
 	walkPaths(msgs, func(i int) {
 		m := &msgs[i]
 		for j, ch := range m.Changes {
@@ -668,7 +713,13 @@ func (c *checker) messages(sc *scope) {
 		// point, its parent, so before its own entries apply (Format 11.4).
 		for j, ref := range m.Activated {
 			owner, id, _ := strings.Cut(ref, "/")
-			found := sc.entry(owner, id)
+			ids := entries[owner]
+			if ids == nil {
+				if ids = sc.entryIDs(owner); ids != nil {
+					entries[owner] = ids
+				}
+			}
+			found := ids[id]
 			if owner == "session" {
 				d := disabled[id]
 				found = len(d) > 0 && !d[len(d)-1]

@@ -32,7 +32,8 @@ func (e *Error) Error() string {
 // and malformed numbers. Decode adds noncharacters, numbers beyond a double's
 // range, the depth limit and anything after the value.
 func Decode(data []byte) (any, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(data))
+	// The decoder reads a bytes.Buffer in place, and copies any other reader.
+	dec := jsontext.NewDecoder(bytes.NewBuffer(data))
 	v, err := value(dec)
 	if err != nil {
 		return nil, err
@@ -120,6 +121,12 @@ func fail(dec *jsontext.Decoder, err error) error {
 // hasNoncharacter reports whether s holds U+FDD0 to U+FDEF, or the last two
 // code points of any plane.
 func hasNoncharacter(s string) bool {
+	// Every noncharacter starts with a byte from 0xEF in UTF-8.
+	i := 0
+	for i < len(s) && s[i] < 0xEF {
+		i++
+	}
+	s = s[i:]
 	for _, r := range s {
 		if r >= 0xFDD0 && r <= 0xFDEF || r&0xFFFE == 0xFFFE {
 			return true

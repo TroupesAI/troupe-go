@@ -1,6 +1,7 @@
 package troupe_test
 
 import (
+	"encoding/json/jsontext"
 	"slices"
 	"strings"
 	"testing"
@@ -95,6 +96,34 @@ func TestConditionRules(t *testing.T) {
 		_, err := p.Eval(c.expr, c.self, 4)
 		if (err == nil) != c.valid || err != nil && strings.Contains(err.Error(), c.expr) {
 			t.Errorf("%s: %v", c.expr, err)
+		}
+	}
+}
+
+// A keyword scans a part for whoever witnessed it: a character present before
+// its message or after it (Format 7.2, 7.4).
+func TestPointWitness(t *testing.T) {
+	st, diags, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story",
+		"characters":[{"id":"a","name":"Ann","description":"d"},{"id":"b","name":"Ben","description":"d"},{"id":"c","name":"Cy","description":"d"}],
+		"scenarios":[{"id":"s","cast":[{"character":"a"},{"character":"b"},{"character":"c"}]}]}`))
+	if err != nil || diags != nil {
+		t.Fatal(err, diags)
+	}
+	play, err := troupe.NewScenarioPlay(st, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	present := func(ids string) []troupe.Change {
+		return []troupe.Change{{By: "model", Set: map[string]jsontext.Value{"scene.present": jsontext.Value(ids)}}}
+	}
+	msgs := []troupe.Message{
+		{ID: "1", From: "player", Content: []troupe.Part{{Text: "Dawn."}}, Changes: present(`["a"]`)},
+		{ID: "2", Parent: "1", From: "model", Content: []troupe.Part{{Text: "A bell."}}, Changes: present(`["b"]`)},
+	}
+	for char, want := range map[string]bool{"a": true, "b": true, "c": false} {
+		got, err := play.PointAt(play.Initial(), msgs, char).Eval("hit('bell')", "s", 1)
+		if err != nil || got != want {
+			t.Errorf("%s: %v, %v, want %v", char, got, err, want)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +37,9 @@ func (r *Regexp) MatchString(s string) bool {
 		// \w and \b don't know. Every set a pattern matches under i holds a
 		// character's case variants with it, so mapping them changes no
 		// other match.
-		s = foldWord.Replace(s)
+		if strings.Contains(s, "\u017f") || strings.Contains(s, "\u212a") {
+			s = foldWord.Replace(s)
+		}
 	}
 	return r.re.MatchString(s)
 }
@@ -78,6 +81,53 @@ func Compile(pattern, flags string) (*Regexp, error) {
 		return nil, fmt.Errorf("regex: %w", err)
 	}
 	return &Regexp{compiled, p.fold}, nil
+}
+
+// Literal returns a text every match holds, ignoring case, so a caller can
+// search for it before matching, which costs far more. It returns "" when it
+// knows none, or when matching may cost less than the search: for a pattern
+// with a literal prefix, which regexp searches for, or anchored to the start.
+func (r *Regexp) Literal() string {
+	if prefix, _ := r.re.LiteralPrefix(); prefix != "" {
+		return ""
+	}
+	tree, err := syntax.Parse(r.re.String(), syntax.Perl)
+	if err != nil || anchored(tree) {
+		return ""
+	}
+	return literal(tree)
+}
+
+func anchored(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpBeginText:
+		return true
+	case syntax.OpConcat, syntax.OpCapture, syntax.OpAlternate:
+		return slices.ContainsFunc(re.Sub, anchored)
+	}
+	return false
+}
+
+func literal(re *syntax.Regexp) string {
+	switch re.Op {
+	case syntax.OpLiteral:
+		return string(re.Rune)
+	case syntax.OpCapture, syntax.OpPlus:
+		return literal(re.Sub[0])
+	case syntax.OpRepeat:
+		if re.Min > 0 {
+			return literal(re.Sub[0])
+		}
+	case syntax.OpConcat:
+		best := ""
+		for _, sub := range re.Sub {
+			if l := literal(sub); len(l) > len(best) {
+				best = l
+			}
+		}
+		return best
+	}
+	return ""
 }
 
 // parser parses a pattern into its RE2 translation and its size written out
