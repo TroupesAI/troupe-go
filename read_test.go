@@ -519,3 +519,37 @@ func (b *breaking) ReadAt(p []byte, off int64) (int, error) {
 
 func (f failing) Read([]byte) (int, error)          { return 0, f.err }
 func (f failing) ReadAt([]byte, int64) (int, error) { return 0, f.err }
+
+// The image formats and base64 of a data: URI are matched without the
+// schema's own pattern, so they are judged here as it judges them (Format
+// 12.2).
+func TestReadImageData(t *testing.T) {
+	for _, c := range []struct {
+		uri   string
+		valid bool
+	}{
+		{"data:image/png;base64,AAAA", true},
+		{"data:image/avif;base64,AAAAab+/", true},
+		{"data:image/webp;base64,AAAAAA==", true},
+		{"data:image/gif;base64,AAA=", true},
+		{"data:image/png;base64,", false},
+		{"data:image/png;base64,AAAAA", false},
+		{"data:image/png;base64,AA=", false},
+		{"data:image/png;base64,A===", false},
+		{"data:image/png;base64,====", false},
+		{"data:image/png;base64,AA=A", false},
+		{"data:image/png;base64,AA==AAAA", false},
+		{"data:image/png;base64,AA-_", false},
+		{`data:image/png;base64,AAA\n`, false},
+		{"data:image/svg+xml;base64,AAAA", false},
+		{"xdata:image/png;base64,AAAA", false},
+	} {
+		_, diags, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story","cover":"` + c.uri + `"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if valid := diags == nil; valid != c.valid {
+			t.Errorf("%s: %v, want valid %v", c.uri, diags, c.valid)
+		}
+	}
+}
