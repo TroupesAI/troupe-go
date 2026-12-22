@@ -4,6 +4,7 @@ package keywords
 import (
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -48,7 +49,8 @@ func NewText(s string) Text {
 
 // Keyword is a compiled keyword.
 type Keyword struct {
-	re *regex.Regexp // a regex keyword
+	re    *regex.Regexp // a regex keyword
+	needs func() string // a text every match of re holds, case folded; "" for none known
 	// A plain keyword, case folded. One that is a word, only letters, marks
 	// and numbers, matches a word of the text. The empty keyword is one, and
 	// no word is empty.
@@ -64,7 +66,8 @@ func Compile(keyword string) (*Keyword, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &Keyword{re: re}, nil
+		// Found on first use, since Check compiles keywords it never matches.
+		return &Keyword{re: re, needs: sync.OnceValue(func() string { return fold(re.Literal()) })}, nil
 	}
 	// A plain keyword matches ignoring case, by simple case folding: as a
 	// whole word, with no letter, mark or number right before or after it,
@@ -80,7 +83,7 @@ func Compile(keyword string) (*Keyword, error) {
 func (k *Keyword) Match(t Text) bool {
 	switch {
 	case k.re != nil:
-		return k.re.MatchString(t.text)
+		return strings.Contains(t.folded, k.needs()) && k.re.MatchString(t.text)
 	case k.word:
 		return t.words[k.folded]
 	case k.anywhere:
