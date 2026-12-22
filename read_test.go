@@ -553,3 +553,28 @@ func TestReadImageData(t *testing.T) {
 		}
 	}
 }
+
+// A string holding a noncharacter, however it is written, isn't I-JSON
+// (Format 2.2), while the characters around those are.
+func TestReadNoncharacters(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		valid bool
+	}{
+		{"\ufdcf\ufdf0\uffef\ufffd\U0001fffd\U0010fffd", true},
+		{"a\ufdd0", false},
+		{"\ufdef", false},
+		{"é\ufffe", false},
+		{`\uffff`, false},
+		{"\U0001fffe", false},
+		{"\U0010ffff", false},
+	} {
+		st, _, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story","name":"` + c.name + `"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if valid := st != nil; valid != c.valid {
+			t.Errorf("%+q: valid %v, want %v", c.name, valid, c.valid)
+		}
+	}
+}

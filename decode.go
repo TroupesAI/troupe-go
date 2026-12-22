@@ -1,11 +1,9 @@
 package troupe
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"iter"
 	"math"
 	"reflect"
 	"strconv"
@@ -129,20 +127,32 @@ func toInt(n *int64) (int, bool) {
 // decodeList decodes the next value into the slice list, only when it is an
 // array whose items all have the right type, so every item keeps its index.
 func decodeList(dec *jsontext.Decoder, list reflect.Value) (bool, error) {
-	val, err := dec.ReadValue()
-	if err != nil || val.Kind() != '[' {
+	if dec.PeekKind() != '[' {
+		return false, dec.SkipValue()
+	}
+	if _, err := dec.ReadToken(); err != nil {
 		return false, err
 	}
-	out := reflect.MakeSlice(list.Type(), 0, 0)
-	for item := range values(val) {
-		if !fits(list.Type().Elem(), item) {
-			return false, nil
+	t := list.Type()
+	out, ok := reflect.New(t).Elem(), true
+	out.Set(reflect.MakeSlice(t, 0, 0))
+	for dec.PeekKind() != ']' {
+		if ok = ok && fits(t.Elem(), dec.PeekKind()); !ok {
+			if err := dec.SkipValue(); err != nil {
+				return false, err
+			}
+			continue
 		}
-		elem := reflect.New(list.Type().Elem())
-		if err := json.Unmarshal(item, elem.Interface(), lenient); err != nil {
+		n := out.Len()
+		out.Grow(1)
+		out.SetLen(n + 1)
+		out.Index(n).SetZero()
+		if err := json.UnmarshalDecode(dec, out.Index(n).Addr().Interface(), lenient); err != nil {
 			return false, err
 		}
-		out = reflect.Append(out, elem.Elem())
+	}
+	if _, err := dec.ReadToken(); err != nil || !ok {
+		return false, err
 	}
 	list.Set(out)
 	return true, nil
@@ -151,25 +161,33 @@ func decodeList(dec *jsontext.Decoder, list reflect.Value) (bool, error) {
 // decodeMap decodes the next value into m, leaving out members of the wrong
 // type.
 func decodeMap(dec *jsontext.Decoder, m reflect.Value) error {
-	val, err := dec.ReadValue()
-	if err != nil || val.Kind() != '{' {
+	if dec.PeekKind() != '{' {
+		return dec.SkipValue()
+	}
+	if _, err := dec.ReadToken(); err != nil {
 		return err
 	}
 	out := reflect.MakeMap(m.Type())
-	d := jsontext.NewDecoder(bytes.NewReader(val))
-	_, _ = d.ReadToken() // '{'
-	for d.PeekKind() != '}' {
-		tok, _ := d.ReadToken()
+	for dec.PeekKind() != '}' {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return err
+		}
 		name := tok.String()
-		member, _ := d.ReadValue()
-		if !fits(m.Type().Elem(), member) {
+		if !fits(m.Type().Elem(), dec.PeekKind()) {
+			if err := dec.SkipValue(); err != nil {
+				return err
+			}
 			continue
 		}
 		elem := reflect.New(m.Type().Elem())
-		if err := json.Unmarshal(member, elem.Interface(), lenient); err != nil {
+		if err := json.UnmarshalDecode(dec, elem.Interface(), lenient); err != nil {
 			return err
 		}
 		out.SetMapIndex(reflect.ValueOf(name), elem.Elem())
+	}
+	if _, err := dec.ReadToken(); err != nil {
+		return err
 	}
 	m.Set(out)
 	return nil
@@ -177,18 +195,18 @@ func decodeMap(dec *jsontext.Decoder, m reflect.Value) error {
 
 var rawType = reflect.TypeFor[jsontext.Value]()
 
-// fits reports whether val has the JSON type that values of t take, for the
+// fits reports whether kind is the JSON type that values of t take, for the
 // types of list items and map members.
-func fits(t reflect.Type, val jsontext.Value) bool {
+func fits(t reflect.Type, kind jsontext.Kind) bool {
 	switch {
 	case t == rawType:
-		return val.Kind() != 'n'
+		return kind != 'n'
 	case t.Kind() == reflect.String:
-		return val.Kind() == '"'
+		return kind == '"'
 	case t.Kind() == reflect.Slice:
-		return val.Kind() == '['
+		return kind == '['
 	default: // a struct
-		return val.Kind() == '{'
+		return kind == '{'
 	}
 }
 
@@ -228,18 +246,4 @@ func decodePart(dec *jsontext.Decoder, p *Part) error {
 		p.Src, p.Alt = "", ""
 	}
 	return nil
-}
-
-// values yields the items of the array val, each valid until the next.
-func values(val jsontext.Value) iter.Seq[jsontext.Value] {
-	return func(yield func(jsontext.Value) bool) {
-		d := jsontext.NewDecoder(bytes.NewReader(val))
-		_, _ = d.ReadToken() // '['
-		for d.PeekKind() != ']' {
-			item, _ := d.ReadValue()
-			if !yield(item) {
-				return
-			}
-		}
-	}
 }
