@@ -288,9 +288,10 @@ func allows(b *binding, k string, cast map[string]int) bool {
 	}
 }
 
-// entry reports whether an entry of a scenario, world or character in use has
-// the ID id (Format 6.4). Session entries are the caller's to find.
-func (sc *scope) entry(owner, id string) bool {
+// entryIDs returns the IDs of the entries of owner, a scenario, world or
+// character in use (Format 6.4); nil for any other. Session entries are the
+// caller's to find.
+func (sc *scope) entryIDs(owner string) map[string]bool {
 	var entries []Entry
 	switch {
 	case sc.scenario.ID == owner:
@@ -300,7 +301,14 @@ func (sc *scope) entry(owner, id string) bool {
 	case sc.worlds[owner] != nil:
 		entries = sc.worlds[owner].Entries
 	}
-	return slices.ContainsFunc(entries, func(e Entry) bool { return e.ID == id })
+	if len(entries) == 0 {
+		return nil
+	}
+	ids := make(map[string]bool, len(entries))
+	for i := range entries {
+		ids[entries[i].ID] = true
+	}
+	return ids
 }
 
 func (k Keys) keyed() bool {
