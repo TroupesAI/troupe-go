@@ -701,7 +701,8 @@ func (c *checker) messages(sc *scope) {
 	undo := make([][]edit, len(msgs))
 	// Session entries apply from the message that adds them onward on its
 	// path, the latest per ID, and disabled removes one (Format 11.3).
-	disabled := map[string][]bool{} // per ID, each entry adding it on the path
+	disabled := map[string][]bool{}         // per ID, each entry adding it on the path
+	entries := map[string]map[string]bool{} // the IDs of entries, by owner
 	walkPaths(msgs, func(i int) {
 		m := &msgs[i]
 		for j, ch := range m.Changes {
@@ -712,7 +713,13 @@ func (c *checker) messages(sc *scope) {
 		// point, its parent, so before its own entries apply (Format 11.4).
 		for j, ref := range m.Activated {
 			owner, id, _ := strings.Cut(ref, "/")
-			found := sc.entry(owner, id)
+			ids := entries[owner]
+			if ids == nil {
+				if ids = sc.entryIDs(owner); ids != nil {
+					entries[owner] = ids
+				}
+			}
+			found := ids[id]
 			if owner == "session" {
 				d := disabled[id]
 				found = len(d) > 0 && !d[len(d)-1]
