@@ -74,6 +74,15 @@ func TestMatchRegexKeyword(t *testing.T) {
 		{"/a.b/s", "a\r\nb", true},
 		{"/a\\rb/", "a\rb", false},
 		{"/a\\nb/", "a\rb", true},
+		// A text every match holds is searched for first, ignoring case.
+		{"/\\bstraSSe/i", "die STRAſſE", true},
+		{"/.kelvin/i", "0 \u212aELVIN", true},
+		{"/(?:big|old) dragons?/", "the old dragon", true},
+		{"/(?:big|old) dragons?/", "the old wagon", false},
+		{"/.(?:wolf){2,}/", "a wolfwolf", true},
+		{"/.(?:wolf)*bane/", "a bane", true},
+		{"/.(?:wolf){0,2}bane/", "a bane", true},
+		{"/^x|dragon/", "x", true},
 	}
 	for _, tt := range tests {
 		k, err := Compile(tt.keyword)
