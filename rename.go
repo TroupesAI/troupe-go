@@ -1,6 +1,7 @@
 package troupe
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -99,7 +100,7 @@ func (st *Story) RenameID(object, id string) (jsontext.Value, []string, error) {
 		old:    old,
 		id:     id,
 		word:   regexp.MustCompile(`\b` + regexp.QuoteMeta(old) + `\b`),
-		used:   regexp.MustCompile(`\b` + regexp.QuoteMeta(id) + `\b`).Match(doc),
+		used:   bytes.Contains(doc, []byte(id)) && regexp.MustCompile(`\b`+regexp.QuoteMeta(id)+`\b`).Match(doc),
 		inUse:  map[any][]*Scenario{},
 	}
 	// The ID may be absent, in a story that fails the schema.
