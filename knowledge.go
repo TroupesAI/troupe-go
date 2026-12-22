@@ -18,12 +18,12 @@ const narrator = "narrator"
 // every part in narrator mode. Nobody knows a hidden message's parts (Format
 // 11.4).
 func (pl *Play) KnownBy(before State, m *Message) [][]string {
-	return pl.knownBy(m, before.s, pl.Apply(before, m).s)
+	return pl.knownBy(m, before.s.present, pl.Apply(before, m).s.present)
 }
 
-// knownBy returns who knows each part of m, given the states before and after
-// it.
-func (pl *Play) knownBy(m *Message, before, after *state) [][]string {
+// knownBy returns who knows each part of m, given the characters present
+// before and after it.
+func (pl *Play) knownBy(m *Message, before, after []string) [][]string {
 	out := make([][]string, len(m.Content))
 	if m.Hidden {
 		for i := range out {
@@ -36,9 +36,9 @@ func (pl *Play) knownBy(m *Message, before, after *state) [][]string {
 		if part.KnownBy != nil {
 			ids = slices.Clone(part.KnownBy)
 		} else {
-			ids = append(ids, after.present...)
+			ids = append(ids, after...)
 			if m.Parent != "" {
-				ids = append(ids, before.present...)
+				ids = append(ids, before...)
 			}
 			if part.Speaker != "" {
 				ids = append(ids, part.Speaker)
