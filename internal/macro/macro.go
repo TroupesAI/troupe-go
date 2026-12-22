@@ -66,6 +66,9 @@ func isPath(s string) bool {
 // from it to the next }} holds no macro the scan finds: {{a{{char}} and
 // {{{char}} hold one, and {{foo}} doesn't.
 func Parse(text string) (tokens []Token, unknown bool) {
+	if text != "" && !strings.Contains(text, "{{") && !strings.Contains(text, `\`) {
+		return []Token{{Kind: Text, Text: text}}, false
+	}
 	var lit strings.Builder
 	flush := func() {
 		if lit.Len() > 0 {
@@ -114,8 +117,12 @@ func Parse(text string) (tokens []Token, unknown bool) {
 			lit.WriteByte('{')
 			i++
 		default:
-			lit.WriteByte(text[i])
-			i++
+			n := 1
+			for i+n < len(text) && text[i+n] != '{' && text[i+n] != '\\' {
+				n++
+			}
+			lit.WriteString(text[i : i+n])
+			i += n
 		}
 	}
 	flush()
