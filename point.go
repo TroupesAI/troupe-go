@@ -129,13 +129,21 @@ func (pl *Play) program(expr, self string) (*condition.Program, error) {
 	if c, ok := pl.programs.Load(key); ok {
 		return c.(compiled).prg, c.(compiled).err
 	}
-	env, err := pl.env(self)
-	var prg *condition.Program
-	if err == nil {
-		prg, err = env.Compile(expr)
-	}
+	prg, err := pl.compile(expr, self)
 	pl.programs.Store(key, compiled{prg, err})
 	return prg, err
+}
+
+func (pl *Play) compile(expr, self string) (*condition.Program, error) {
+	env, err := pl.env(self)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := condition.Parse(expr)
+	if err != nil {
+		return nil, err
+	}
+	return env.Compile(parsed)
 }
 
 // keyword returns keyword compiled, compiling it once per play, or nil when
@@ -161,7 +169,11 @@ func (pl *Play) env(self string) (*condition.Env, error) {
 	if e, ok := pl.envs.Load(self); ok {
 		return e.(*condition.Env), nil
 	}
-	e, err := pl.base.With(ownDeclarations(pl.scope.all.ownOf(pl.scope.scenario, self)))
+	own := ownDeclarations(pl.scope.all.ownOf(pl.scope.scenario, self))
+	if len(own) == 0 {
+		return pl.base, nil
+	}
+	e, err := pl.base.With(own)
 	if err != nil {
 		return nil, err
 	}
