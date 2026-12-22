@@ -48,14 +48,15 @@ func (pl *Play) PointAt(before State, recent []Message, char string) *Point {
 	if knower == "" {
 		knower = narrator
 	}
+	owned := map[string]bool{}
 	for i := range recent {
 		m := &recent[i]
-		prior := p.state.clone()
-		pl.apply(p.state, m, map[string]bool{})
+		prior := p.state.present
+		pl.apply(p.state, m, owned)
 		if m.Hidden || len(m.Content) == 0 {
 			continue
 		}
-		known := pl.knownBy(m, prior, p.state)
+		known := pl.knownBy(m, prior, p.state.present)
 		// A root's picks are chosen already (Format 11.1), so any source
 		// will do.
 		parts := pl.renderParts(State{pl.scope, p.state}, m, rand.New(rand.NewPCG(0, 0))) //nolint:gosec // G404: see above
