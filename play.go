@@ -86,11 +86,8 @@ func (pl *Play) Apply(before State, m *Message) State {
 	return State{pl.scope, s}
 }
 
-// apply applies m to s: its changes, in order, and who they leave present;
-// for a player message, a round, and with a speaking part, the first such
-// part's speaker as {{player}} (Format 9, 11.1); for a root, its opening; m's
-// at; its entries, then its activated, which its own entries may be in
-// (Format 11.3). owned is as scope.apply takes it.
+// apply updates s in place. Reusing owned while advancing s along a path
+// lets scope.apply copy each keyed map at most once.
 func (pl *Play) apply(s *state, m *Message, owned map[string]bool) {
 	for _, c := range m.Changes {
 		pl.scope.apply(s, c.Set, nil, owned)
@@ -106,6 +103,8 @@ func (pl *Play) apply(s *state, m *Message, owned map[string]bool) {
 	}
 	s.parentAt, s.at = s.at, m.At
 	if m.From == "player" {
+		// Each player message starts a round. Its first speaker, if any,
+		// becomes {{player}} (Format 9, 11.1).
 		s.round++
 		if i := slices.IndexFunc(m.Content, func(p Part) bool { return p.Speaker != "" }); i >= 0 {
 			s.player = m.Content[i].Speaker
@@ -119,6 +118,8 @@ func (pl *Play) apply(s *state, m *Message, owned map[string]bool) {
 		}
 	}
 	if len(m.Activated) > 0 {
+		// A message can record an entry it removes. Timing follows the
+		// reference if the entry returns (Format 7.2, 11.4).
 		activated := make(map[string]int, len(s.activated)+len(m.Activated))
 		maps.Copy(activated, s.activated)
 		for _, ref := range m.Activated {
