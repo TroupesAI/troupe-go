@@ -25,11 +25,13 @@
 // keeps each message's state never replays a path. CheckChanges judges a
 // message's changes before they are recorded. A State marshals to JSON, and
 // UnmarshalState restores it. From a message's parent's state, KnownBy tells
-// who knows each of its parts and RenderParts shows them. Render resolves the
+// who knows each of its parts and RenderParts shows them. KnowsEntry reports
+// whether a character or the narrator knows an entry. Render resolves the
 // macros in author text, and PointAt builds the point where the next message
-// is written, where Point.Eval evaluates conditions and Point.Active gives the
-// entries active. Root makes the root a session starts with from an opening,
-// and Escape writes a player's or a model's words where macros resolve.
+// is written. There Point.Eval evaluates conditions, Point.Applicable yields
+// the entries that apply and Point.Active gives those that activate. Root
+// makes the root a session starts with from an opening, and Escape writes a
+// player's or a model's words where macros resolve.
 //
 // The typed model mirrors documents as written (Format 2.2). An absent field
 // is its zero value, or nil where the zero value means something, and the

@@ -47,6 +47,83 @@ var activationSession = []string{
 	`{"id":"4","parent":"3","from":"player","content":[{"text":"Quiet."}],"entries":[{"id":"mem","text":"t","disabled":true}]}`,
 }
 
+// Everyone knows the conditional entry, only the narrator knows the
+// disabled one, and the narrator knows Bo's secret only in narrator mode.
+// All three apply, but only the secret can activate, by retrieval.
+func TestEntryKnowledge(t *testing.T) {
+	const story = `{"troupe":"0.15","kind":"story",
+		"characters":[{"id":"a","name":"Ann","description":"d"},{"id":"b","name":"Bo","description":"d"}],
+		"worlds":[{"id":"w","name":"W","entries":[
+			{"id":"later","text":"t","when":"false"},
+			{"id":"off","text":"t","knownBy":["narrator"],"disabled":true},
+			{"id":"secret","text":"t","title":"T","retrievable":true,"knownBy":["b"]}]}],
+		"scenarios":[{"id":"s"},{"id":"n","mode":"narrator"}]}`
+	for _, tc := range []struct {
+		scenario, char string
+		known, active  []string
+	}{
+		{"s", "a", []string{"later"}, nil},
+		{"s", "b", []string{"later", "secret"}, []string{"w/secret"}},
+		{"s", "", []string{"later", "off"}, nil},
+		{"n", "", []string{"later", "off", "secret"}, []string{"w/secret"}},
+		{"n", "a", []string{"later"}, nil},
+	} {
+		play, _ := readPlay(t, story, `{"troupe":"0.15","kind":"session","scenario":"`+tc.scenario+`"}`)
+		p := play.PointAt(play.Initial(), nil, tc.char)
+		var applicable, known []string
+		for owner, e := range p.Applicable() {
+			applicable = append(applicable, owner+"/"+e.ID)
+			if play.KnowsEntry(tc.char, &e) {
+				known = append(known, e.ID)
+			}
+		}
+		if want := []string{"w/later", "w/off", "w/secret"}; !slices.Equal(applicable, want) {
+			t.Errorf("in %s for %q: applicable %v, want %v", tc.scenario, tc.char, applicable, want)
+		}
+		if !slices.Equal(known, tc.known) {
+			t.Errorf("in %s for %q: known %v, want %v", tc.scenario, tc.char, known, tc.known)
+		}
+		if got := refs(p.Retrievable()); !slices.Equal(got, tc.active) {
+			t.Errorf("in %s for %q: retrievable %v, want %v", tc.scenario, tc.char, got, tc.active)
+		}
+		if got := refs(p.Active([]string{"w/secret"}, nil)); !slices.Equal(got, tc.active) {
+			t.Errorf("in %s for %q: active %v, want %v", tc.scenario, tc.char, got, tc.active)
+		}
+	}
+}
+
+// When Bo leaves, Ann still knows his lore, but it applies only to a
+// message written for Bo. The session entry applies even to Bo, who
+// doesn't know it, until message 4 removes it (Format 7.1, 7.4, 11.3).
+func TestApplicable(t *testing.T) {
+	play, s := readPlay(t, activationStory, activationSession...)
+	bo := play.Cast()[2].Character
+	if !play.KnowsEntry("a", &bo.Entries[0]) {
+		t.Error("Ann doesn't know Bo's lore")
+	}
+	for _, tc := range []struct {
+		at   int
+		char string
+		want []string
+	}{
+		{3, "a", []string{"session/mem"}},
+		{3, "b", []string{"b/own", "session/mem"}},
+		{3, "", []string{"session/mem"}},
+		{4, "a", nil},
+	} {
+		p := play.PointAt(play.Initial(), s.Messages[:tc.at], tc.char)
+		var got []string
+		for owner, e := range p.Applicable() {
+			if owner == bo.ID || owner == "session" {
+				got = append(got, owner+"/"+e.ID)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("at %d for %q: applicable %v, want %v", tc.at, tc.char, got, tc.want)
+		}
+	}
+}
+
 // Entries activate by their keywords, when and timing, for whoever the message
 // being written is for, with one per group, from the entries in use.
 func TestActive(t *testing.T) {

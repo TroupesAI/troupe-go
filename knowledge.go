@@ -6,6 +6,23 @@ import "slices"
 // (Format 7.4).
 const narrator = "narrator"
 
+// KnowsEntry reports whether the character with ID char, or the narrator
+// when char is "", knows e (Format 7.4). Everyone knows an entry without
+// knownBy. Otherwise only those listed know it, except that in narrator
+// mode the narrator knows every entry.
+//
+// Knowledge is independent of whether e applies (Point.Applicable) or
+// activates (Point.Active), even when e is disabled.
+func (pl *Play) KnowsEntry(char string, e *Entry) bool {
+	if e.KnownBy == nil {
+		return true
+	}
+	if char == "" {
+		return pl.Mode() == "narrator" || slices.Contains(e.KnownBy, narrator)
+	}
+	return slices.Contains(e.KnownBy, char)
+}
+
 // KnownBy returns who knows each part of message m (Format 7.4, 11.5): the IDs
 // of the characters who know it, and "narrator" when the narrator does, in
 // code point order. before is this play's state before m: its parent's, or

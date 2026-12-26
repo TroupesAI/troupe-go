@@ -2,6 +2,7 @@ package troupe
 
 import (
 	"cmp"
+	"iter"
 	"math/rand/v2"
 	"slices"
 )
@@ -46,12 +47,53 @@ func (a *ActiveEntry) group() string {
 	return a.Owner + "/" + a.Entry.Group
 }
 
+// Applicable yields each entry that applies to the message being written
+// at p, paired with its owner's ID (Format 6.4, 7.1). It visits the scenario,
+// the worlds in use, the cast characters present or being written for, then
+// "session" for the current entries on this path (Format 11.3). Each owner's
+// entries keep their order.
+//
+// This includes disabled entries and entries unknown to whoever the message
+// is for. See Play.KnowsEntry and Active.
+func (p *Point) Applicable() iter.Seq2[string, Entry] {
+	return func(yield func(string, Entry) bool) {
+		add := func(owner string, entries []Entry) bool {
+			for _, e := range entries {
+				if !yield(owner, e) {
+					return false
+				}
+			}
+			return true
+		}
+		sc := p.play.scope
+		if !add(sc.scenario.ID, sc.scenario.Entries) {
+			return
+		}
+		for _, id := range sc.worldIDs {
+			if !add(id, sc.worlds[id].Entries) {
+				return
+			}
+		}
+		// scene.present is in cast order (Format 8.6). Searching it for
+		// each character would be quadratic in the default cast (Format 6.1).
+		present := p.state.present
+		for _, id := range sc.cast {
+			if len(present) > 0 && present[0] == id {
+				present = present[1:]
+			} else if id != p.char {
+				continue
+			}
+			if c := sc.characters[id]; c != nil && !add(id, c.Entries) {
+				return
+			}
+		}
+		add("session", p.state.entries)
+	}
+}
+
 // Active returns the entries active for the message being written at p
-// (Format 7.2), in the order of their owners, the scenario, its worlds, the
-// characters of the cast and the session, and each owner's in its order. The
-// entries in use are the scenario's, its worlds', those of the characters
-// present or the message is written for, and the session's; of these, those
-// whoever the message is for knows (Format 7.4).
+// (Format 7.2), in Applicable's order. Only entries that apply, aren't
+// disabled and are known to whoever the message is for can activate.
 //
 // An entry with keywords activates when one matches its scanned text, a
 // retrievable one when retrieved names its reference, one with both by either,
@@ -77,7 +119,7 @@ func (p *Point) Active(retrieved []string, r *rand.Rand) []ActiveEntry {
 		wanted[ref] = true
 	}
 	var active []ActiveEntry
-	for _, a := range p.inUse() {
+	for a := range p.candidates() {
 		if p.activates(&a, wanted[a.Ref()]) {
 			active = append(active, a)
 		}
@@ -98,7 +140,7 @@ func (p *Point) Active(retrieved []string, r *rand.Rand) []ActiveEntry {
 func (p *Point) Retrievable() []ActiveEntry {
 	var out []ActiveEntry
 	top := map[string]int{} // the highest rank of each group's entries active without retrieval
-	for _, a := range p.inUse() {
+	for a := range p.candidates() {
 		switch {
 		case p.activates(&a, false):
 			if a.Entry.Group != "" {
@@ -113,51 +155,23 @@ func (p *Point) Retrievable() []ActiveEntry {
 	})
 }
 
-// inUse returns the entries in use at p that whoever the message being
-// written is for knows, and that aren't disabled (Format 6.4, 7.1, 7.4).
-func (p *Point) inUse() []ActiveEntry {
-	sc := p.play.scope
-	var out []ActiveEntry
-	add := func(owner string, entries []Entry) {
-		for _, e := range entries {
-			if !e.Disabled && p.knows(&e) {
-				out = append(out, ActiveEntry{Owner: owner, Entry: e})
+// Even an entry kept by sticky must still apply and be known (Format 7.2).
+func (p *Point) candidates() iter.Seq[ActiveEntry] {
+	return func(yield func(ActiveEntry) bool) {
+		for owner, e := range p.Applicable() {
+			if e.Disabled || !p.play.KnowsEntry(p.char, &e) {
+				continue
+			}
+			if !yield(ActiveEntry{Owner: owner, Entry: e}) {
+				return
 			}
 		}
 	}
-	add(sc.scenario.ID, sc.scenario.Entries)
-	for _, id := range sc.worldIDs {
-		add(id, sc.worlds[id].Entries)
-	}
-	// scene.present is in cast order (Format 8.6). Searching it for
-	// each character would be quadratic in the default cast (Format 6.1).
-	present := p.state.present
-	for _, id := range sc.cast {
-		if len(present) > 0 && present[0] == id {
-			present = present[1:]
-		} else if id != p.char {
-			continue
-		}
-		if c := sc.characters[id]; c != nil {
-			add(id, c.Entries)
-		}
-	}
-	add("session", p.state.entries)
-	return out
 }
 
-// knows reports whether whoever the message being written is for knows e
-// (Format 7.4).
-func (p *Point) knows(e *Entry) bool {
-	if p.char == "" {
-		return e.KnownBy == nil || slices.Contains(e.KnownBy, narrator) || p.play.scope.scenario.Mode == "narrator"
-	}
-	return e.KnownBy == nil || slices.Contains(e.KnownBy, p.char)
-}
-
-// activates reports whether a, an entry in use, activates at p, retrieved or
-// not, before its group competes and its chance is drawn, and sets whether it
-// is kept (Format 7.2).
+// activates reports whether a candidate activates at p, retrieved or not,
+// before its group competes and its chance is drawn, and sets whether it is
+// kept (Format 7.2).
 func (p *Point) activates(a *ActiveEntry, retrieved bool) bool {
 	e := &a.Entry
 	// An entry recorded at a message of round t with sticky s stays active
