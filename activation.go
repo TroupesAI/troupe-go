@@ -129,8 +129,16 @@ func (p *Point) inUse() []ActiveEntry {
 	for _, id := range sc.worldIDs {
 		add(id, sc.worlds[id].Entries)
 	}
+	// scene.present is in cast order (Format 8.6). Searching it for
+	// each character would be quadratic in the default cast (Format 6.1).
+	present := p.state.present
 	for _, id := range sc.cast {
-		if c := sc.characters[id]; c != nil && (id == p.char || slices.Contains(p.state.present, id)) {
+		if len(present) > 0 && present[0] == id {
+			present = present[1:]
+		} else if id != p.char {
+			continue
+		}
+		if c := sc.characters[id]; c != nil {
 			add(id, c.Entries)
 		}
 	}
