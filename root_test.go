@@ -17,6 +17,10 @@ func TestRoot(t *testing.T) {
 			{"text":"{{state.bell}}"},{"speaker":"guest","text":"Hi."},{"speaker":"you","text":"Hello."}]}]},
 		{"id":"t","cast":[{"seat":"guest"}]},{"id":"u"}]}`,
 		`{"troupe":"0.16","kind":"session","id":"x","scenario":"s","characters":[{"id":"guest","name":"Kim","description":"A visitor."}]}`)
+	play.Revision = func(id, ref string) uint64 {
+		t.Fatalf("opening requested a live revision for %q %q", id, ref)
+		return 0
+	}
 	choices := map[string]jsontext.Value{"state.bell": jsontext.Value("4")}
 	changes := map[string]jsontext.Value{"state.bell": jsontext.Value("5")}
 	root, err := play.Root("o", nil, choices, changes, nil)

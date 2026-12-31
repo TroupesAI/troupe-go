@@ -10,7 +10,9 @@ import (
 func TestRenderEntryDraws(t *testing.T) {
 	play, _ := readPlay(t, `{"troupe":"0.16","kind":"story","scenarios":[{"id":"s"}]}`)
 	choices := []int{1, 0, 0}
-	draws := &troupe.Draws{Random: func(n int) int {
+	revisions := map[string]uint64{}
+	play.Revision = func(_, ref string) uint64 { return revisions[ref] }
+	draws := &fixtureDraws{random: func(n int) int {
 		if len(choices) == 0 {
 			t.Fatal("unexpected draw")
 		}
@@ -28,7 +30,7 @@ func TestRenderEntryDraws(t *testing.T) {
 	}
 	check("a", "b")
 	check("b", "a")
-	draws.Forget("scenarios/s/a")
+	revisions["scenarios/s/a"]++
 	check("b", "a")
 	check("a", "a")
 }

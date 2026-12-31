@@ -18,7 +18,7 @@ type state struct {
 	opening                string
 
 	round                                  int
-	roundID                                string
+	roundKey                               [32]byte
 	replied                                bool
 	lastAt, beforeTurnAt, turnAt, playerAt string
 	player                                 string
@@ -140,7 +140,7 @@ func (m *Message) sceneList(key string, before []string) []string {
 func (pl *Play) apply(s *state, m *Message, owned *ownership) {
 	sc := pl.scope
 	if m.Parent == "" {
-		s.opening, s.roundID = m.Opening, m.ID
+		s.opening = m.Opening
 	}
 	for key, raw := range m.Set {
 		switch key {
@@ -173,8 +173,13 @@ func (pl *Play) apply(s *state, m *Message, owned *ownership) {
 			}
 		}
 	}
+	round := s.round
 	if len(m.Content) > 0 {
 		s.content(m, owned)
+	}
+	// Root renders its opening before the caller assigns a message ID.
+	if m.Parent == "" && m.ID != "" || s.round != round {
+		pl.startRound(s, m.ID)
 	}
 	if m.Set["scene.players"] != nil {
 		s.player = ""
@@ -207,7 +212,6 @@ func (s *state) content(m *Message, owned *ownership) {
 	case "player":
 		if s.round == 0 || s.replied {
 			s.round++
-			s.roundID = m.ID
 			s.beforeTurnAt, s.turnAt = s.lastAt, m.At
 			s.replied = false
 		}

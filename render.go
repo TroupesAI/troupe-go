@@ -31,23 +31,15 @@ type RenderContext struct {
 // Render resolves macros in author text (Format 9). Entry texts use
 // draws to share choices across replies in a round. Text added by a
 // message is literal, including entries owned by "session".
-func (pl *Play) Render(text string, c RenderContext, draws *Draws) string {
+func (pl *Play) Render(text string, c RenderContext, draws Draws) string {
 	if c.Owner == "session" {
 		return text
 	}
-	key := drawKey{round: c.State.s.roundID, ref: c.Owner + "/" + c.EntryID}
-	index := 0
+	ref := c.Owner + "/" + c.EntryID
+	var occurrence uint64
 	result, _ := pl.render(text, c, func(n int) int {
-		if draws.choices == nil {
-			draws.choices = map[drawKey][]int{}
-		}
-		options := draws.choices[key]
-		if index == len(options) {
-			options = append(options, draws.Random(n))
-			draws.choices[key] = options
-		}
-		index++
-		return options[index-1]
+		occurrence++
+		return draws.Random(pl.drawKey(c.State.s, ref, "", occurrence), n)
 	}, false)
 	return result
 }

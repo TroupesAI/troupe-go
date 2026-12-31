@@ -10,6 +10,20 @@ import (
 // take a State take one this play gave. To apply a message, pass its parent's
 // state, or Initial for a root.
 type Play struct {
+	// Revision supplies caller-owned revisions for in-place edits (Format 7.2).
+	// An empty entry reference asks for the message's revision. For an entry,
+	// message is the ID of the message that added it, or "" for a definition
+	// in the story or header. Nil gives revision zero throughout.
+	//
+	// Give each edited or replaced item a fresh revision, even with identical
+	// content. Replacing a message replaces its entries too. Editing only
+	// its text leaves their revisions alone. For an entry-only edit, change
+	// just that entry's revision.
+	//
+	// Set Revision before use. Rebuild stored states from an edited message
+	// onward on its descendant paths.
+	Revision func(message, entryRef string) uint64
+
 	scope    *scope
 	messages []Message
 	index    map[string]int

@@ -6,64 +6,6 @@ import (
 	"slices"
 )
 
-// Draws remembers the draws of one play across replies, retries and
-// branches (Format 7.2). Reuse it while message and entry IDs keep their
-// meaning. After an edit give changed messages and their descendants new
-// IDs, or call Forget for the affected rounds and entries.
-//
-// Supply each function before the first call that needs it. Draws, like
-// a random source, is for one goroutine at a time.
-type Draws struct {
-	// Chance draws a percentage in [0, 100) for the given entry reference.
-	Chance func(ref string) float64
-	// Random chooses a zero-based option index out of n.
-	Random func(n int) int
-
-	chances map[drawKey]float64
-	choices map[drawKey][]int
-}
-
-type drawKey struct {
-	round string // first player message with content, or the root
-	ref   string
-	added string // message that added a session entry
-}
-
-// Forget discards results for a changed entry reference or a round's
-// initial message ID. After editing a round's initial message also forget
-// subsequent rounds on affected paths (Format 7.2).
-func (d *Draws) Forget(id string) {
-	for k := range d.chances {
-		if k.round == id || k.ref == id {
-			delete(d.chances, k)
-		}
-	}
-	for k := range d.choices {
-		if k.round == id || k.ref == id {
-			delete(d.choices, k)
-		}
-	}
-}
-
-func (d *Draws) passes(p *Point, a ActiveEntry) bool {
-	if a.Entry.Chance == nil || *a.Entry.Chance == 100 {
-		return true
-	}
-	key := drawKey{round: p.state.roundID, ref: a.Ref()}
-	if a.Owner == "session" {
-		key.added = p.entryAt[a.Entry.ID]
-	}
-	if d.chances == nil {
-		d.chances = map[drawKey]float64{}
-	}
-	percent, ok := d.chances[key]
-	if !ok {
-		percent = d.Chance(key.ref)
-		d.chances[key] = percent
-	}
-	return percent < *a.Entry.Chance
-}
-
 // ActiveEntry is an entry active for a reply, or one retrieval can activate.
 type ActiveEntry struct {
 	// Owner is the qualified owner of the entry, such as "characters/kai",
@@ -129,20 +71,28 @@ func (p *Point) Applicable() iter.Seq2[string, Entry] {
 // Active returns the entries active for the reply, in Applicable's order
 // (Format 7.2). retrieved gives the references retrieved by the app. draws
 // supplies the chance results for percentages strictly between 0 and 100.
-func (p *Point) Active(retrieved []string, draws *Draws) []ActiveEntry {
+func (p *Point) Active(retrieved []string, draws Draws) []ActiveEntry {
 	wanted := index(retrieved)
 	var out []ActiveEntry
 	hit := p.matcher()
 	for a := range p.candidates(hit) {
 		e := a.Entry
-		_, found := wanted[a.Ref()]
+		ref := a.Ref()
+		_, found := wanted[ref]
 		retrievable := flag(e.Retrievable)
 		if (len(e.Keywords) > 0 || retrievable) && (!found || !retrievable) && !slices.ContainsFunc(e.Keywords, hit) {
 			continue
 		}
-		if draws.passes(p, a) {
-			out = append(out, a)
+		if e.Chance != nil && *e.Chance < 100 {
+			var added string
+			if a.Owner == "session" {
+				added = p.entryAt[e.ID]
+			}
+			if draws.Chance(ref, p.play.drawKey(p.state, ref, added, 0)) >= *e.Chance {
+				continue
+			}
 		}
+		out = append(out, a)
 	}
 	return out
 }

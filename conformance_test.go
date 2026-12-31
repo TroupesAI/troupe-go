@@ -95,7 +95,7 @@ func TestConformance(t *testing.T) {
 			if err := json.Unmarshal(data, &c); err != nil {
 				t.Fatal(err)
 			}
-			var draws troupe.Draws
+			var draws fixtureDraws
 			for i, tc := range c.Tests {
 				test := strconv.Itoa(i)
 				if tc.Name != "" {
@@ -107,6 +107,35 @@ func TestConformance(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The protocol supplies just the new draws in each test (section 2).
+// Only troupe decides which requests share a result.
+type fixtureDraws struct {
+	chance  func(string) float64
+	random  func(int) int
+	chances map[[32]byte]float64
+	options map[[32]byte]int
+}
+
+func (d *fixtureDraws) Chance(ref string, key [32]byte) float64 {
+	if d.chances == nil {
+		d.chances = map[[32]byte]float64{}
+	}
+	if _, ok := d.chances[key]; !ok {
+		d.chances[key] = d.chance(ref)
+	}
+	return d.chances[key]
+}
+
+func (d *fixtureDraws) Random(key [32]byte, n int) int {
+	if d.options == nil {
+		d.options = map[[32]byte]int{}
+	}
+	if _, ok := d.options[key]; !ok {
+		d.options[key] = d.random(n)
+	}
+	return d.options[key]
 }
 
 type checkExpect struct {
@@ -128,7 +157,7 @@ func decodeFixture(t *testing.T, raw jsontext.Value, v any) {
 	}
 }
 
-func run(t *testing.T, c *testCase, tc test, draws *troupe.Draws) {
+func run(t *testing.T, c *testCase, tc test, draws *fixtureDraws) {
 	t.Helper()
 	if tc.Type == "parse" {
 		runParse(t, tc)
@@ -170,7 +199,7 @@ func run(t *testing.T, c *testCase, tc test, draws *troupe.Draws) {
 	case '{':
 		decodeFixture(t, tc.Draws, &chances)
 	}
-	draws.Random = func(n int) int {
+	draws.random = func(n int) int {
 		if len(indices) == 0 || indices[0] < 0 || indices[0] >= n {
 			t.Fatalf("unexpected draw among %d options, remaining %v", n, indices)
 		}
@@ -178,7 +207,7 @@ func run(t *testing.T, c *testCase, tc test, draws *troupe.Draws) {
 		indices = indices[1:]
 		return index
 	}
-	draws.Chance = func(ref string) float64 {
+	draws.chance = func(ref string) float64 {
 		v, ok := chances[ref]
 		if !ok {
 			t.Fatalf("unexpected chance draw for %s", ref)
@@ -300,7 +329,7 @@ func run(t *testing.T, c *testCase, tc test, draws *troupe.Draws) {
 			got = append(refs, session...)
 		}
 	case "root":
-		root, err := play.Root(tc.Opening, tc.Players, tc.Set, nil, draws.Random)
+		root, err := play.Root(tc.Opening, tc.Players, tc.Set, nil, draws.random)
 		if err != nil {
 			if !reflect.DeepEqual(root, troupe.Message{}) {
 				t.Fatal("failed root returned a partial message")

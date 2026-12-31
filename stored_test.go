@@ -60,10 +60,11 @@ func TestStoreState(t *testing.T) {
 		field, replacement string
 		format             bool
 	}{
-		"another version":     {"troupe", `"0.15"`, true},
-		"unknown cast member": {"cast", `["other"]`, false},
-		"unknown key":         {"values", `{"state.missing":1}`, false},
-		"incompatible value":  {"values", `{"state.note":1}`, false},
+		"missing round history": {"roundKey", `null`, true},
+		"another version":       {"troupe", `"0.15"`, true},
+		"unknown cast member":   {"cast", `["other"]`, false},
+		"unknown key":           {"values", `{"state.missing":1}`, false},
+		"incompatible value":    {"values", `{"state.note":1}`, false},
 	} {
 		var v map[string]jsontext.Value
 		if err := json.Unmarshal(data, &v); err != nil {

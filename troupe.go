@@ -11,7 +11,7 @@
 // selects a scenario on its own. Play.Root resolves an opening, Play.StateAt
 // replays a path and Play.Apply advances a state by one message. Play.PointAt
 // builds the context for evaluating conditions and activating entries for
-// one recipient. Share Draws across replies and retries in a play.
+// one recipient. Use one Seed across replies and retries in a play.
 //
 // WriteSession writes a session from its typed model. PackageWriter assembles
 // the root documents and other files into a package. Callers supply all

@@ -22,7 +22,7 @@ type stored struct {
 	Appeared     map[string]bool           `json:"appeared,omitempty"`
 	Opening      string                    `json:"opening,omitempty"`
 	Round        int                       `json:"round,omitzero"`
-	RoundID      string                    `json:"roundID,omitempty"`
+	RoundKey     []byte                    `json:"roundKey"`
 	Replied      bool                      `json:"replied,omitzero"`
 	LastAt       string                    `json:"lastAt,omitempty"`
 	BeforeTurnAt string                    `json:"beforeTurnAt,omitempty"`
@@ -52,7 +52,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 	v := stored{
 		Troupe: Version, Values: make(map[string]jsontext.Value, len(a.values)),
 		Location: a.location, Present: a.present, Players: a.players, Cast: a.cast, Appeared: a.appeared,
-		Opening: a.opening, Round: a.round, RoundID: a.roundID, Replied: a.replied,
+		Opening: a.opening, Round: a.round, RoundKey: a.roundKey[:], Replied: a.replied,
 		LastAt: a.lastAt, BeforeTurnAt: a.beforeTurnAt, TurnAt: a.turnAt, PlayerAt: a.playerAt,
 		Player: a.player, Spoken: a.spoken, Speeches: a.speeches,
 		Dropped: a.dropped,
@@ -92,13 +92,16 @@ func (pl *Play) UnmarshalState(data []byte) (State, error) {
 	if v.Troupe != Version {
 		return State{}, fmt.Errorf("troupe: %w: it is of another Troupe version", ErrStateFormat)
 	}
+	if len(v.RoundKey) != 32 {
+		return State{}, fmt.Errorf("troupe: %w: missing round key", ErrStateFormat)
+	}
 	if v.Values == nil || v.Cast == nil || v.Present == nil || v.Players == nil {
 		return State{}, errors.New("troupe: incomplete stored state")
 	}
 	s := &state{
 		values: make(map[string]any, len(v.Values)), joined: map[string]bool{},
 		location: v.Location, present: v.Present, players: v.Players, cast: v.Cast, appeared: v.Appeared,
-		opening: v.Opening, round: v.Round, roundID: v.RoundID, replied: v.Replied,
+		opening: v.Opening, round: v.Round, roundKey: [32]byte(v.RoundKey), replied: v.Replied,
 		lastAt: v.LastAt, beforeTurnAt: v.BeforeTurnAt, turnAt: v.TurnAt, playerAt: v.PlayerAt,
 		player: v.Player, spoken: v.Spoken, speeches: v.Speeches,
 		dropped: v.Dropped,
