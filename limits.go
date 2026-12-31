@@ -3,7 +3,9 @@ package troupe
 import (
 	"encoding/json/jsontext"
 	"iter"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -111,7 +113,7 @@ func (s *scan) owner(p jsontext.Pointer, o map[string]any) {
 		s.lists(q, v, 1000, "values", "by")
 		s.value(q, v, "initial")
 		if m, ok := v["initialFor"].(map[string]any); ok {
-			for k := range m {
+			for _, k := range slices.Sorted(maps.Keys(m)) {
 				s.value(q.AppendToken("initialFor"), m, k)
 			}
 		}
@@ -127,7 +129,7 @@ func (s *scan) entryLists(p jsontext.Pointer, o map[string]any, limit int) {
 
 func (s *scan) set(p jsontext.Pointer, o map[string]any) {
 	set, _ := o["set"].(map[string]any)
-	for k := range set {
+	for _, k := range slices.Sorted(maps.Keys(set)) {
 		if k == "scene.present" || k == "scene.players" {
 			s.lists(p.AppendToken("set"), set, 1000, k)
 		} else {
@@ -157,7 +159,7 @@ func (s *scan) value(p jsontext.Pointer, o map[string]any, key string) {
 		return
 	}
 	p = p.AppendToken(key)
-	for name := range m {
+	for _, name := range slices.Sorted(maps.Keys(m)) {
 		s.lists(p, m, maxSetMembers, name)
 	}
 }

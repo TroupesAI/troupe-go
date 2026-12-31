@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -210,6 +211,64 @@ func TestReadFailureLimit(t *testing.T) {
 		}
 		if last := ds[999]; last.Line != 1_001 || last.Incomplete != incomplete || ds[998].Incomplete {
 			t.Errorf("%d lines: last diagnostic %+v, want incomplete %v", lines, last, incomplete)
+		}
+	}
+}
+
+// A document with many times the failures a report holds takes about the
+// memory of a conforming one to read, and gives the same report each time
+// (Format 15.3).
+func TestReadManyFailures(t *testing.T) {
+	many := func(n int, item string) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = strings.ReplaceAll(item, "#", fmt.Sprint(i))
+		}
+		return strings.Join(items, ",")
+	}
+	story := func(members string) string { return `{"troupe":"0.16","kind":"story",` + members + `}` }
+	entries := func(member, item string) string {
+		return story(`"characters":[{"id":"kai","name":"Kai","description":""}],"scenarios":[{"id":"s","entries":[` +
+			many(10, `{"id":"e#","text":"","`+member+`":[`+strings.TrimSuffix(strings.Repeat(item+",", 1_000), ",")+`]}`) + `]}]`)
+	}
+	set := func(member string) string {
+		return `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}` + "\n" +
+			`{"id":"r","from":"system","set":{"scene.location":"","scene.players":[],"scene.present":[],` + many(10_000, member) + `}}`
+	}
+	read := func(doc string) ([]troupe.Diagnostic, uint64) {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		var ds []troupe.Diagnostic
+		var err error
+		if strings.Contains(doc, "\n") {
+			_, ds, err = troupe.ReadSession(strings.NewReader(doc))
+		} else {
+			_, ds, err = troupe.ReadStory(strings.NewReader(doc))
+		}
+		runtime.ReadMemStats(&after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ds, after.TotalAlloc - before.TotalAlloc
+	}
+	for _, c := range []struct{ name, failing, conforming string }{
+		{"list items", entries("keywords", `0`), entries("keywords", `"a"`)},
+		{"names", story(`"ext":{` + many(10_000, `"A#":0`) + `}`), story(`"ext":{` + many(10_000, `"a#":0`) + `}`)},
+		{"state values", set(`"state.a#":null`), set(`"state.a#":0`)},
+		{"references", entries("knownBy", `"kay"`), entries("knownBy", `"kai"`)},
+		{"state keys", story(`"scenarios":[{"id":"s","openings":[{"id":"o","set":{` + many(10_000, `"state.a#":0`) + `}}]}]`), set(`"state.a#":0`)},
+	} {
+		first, _ := read(c.failing)
+		again, failing := read(c.failing)
+		ds, conforming := read(c.conforming)
+		if len(first) != 1_000 || !first[999].Incomplete || len(ds) > 0 {
+			t.Errorf("%s: %d diagnostics, and %v for a conforming document", c.name, len(first), locations(ds))
+		}
+		if !slices.Equal(first, again) {
+			t.Errorf("%s: read again, the report differs", c.name)
+		}
+		if float64(failing) > 1.15*float64(conforming) {
+			t.Errorf("%s: allocated %d bytes, against %d for a conforming document", c.name, failing, conforming)
 		}
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -67,8 +66,8 @@ func packageReader(version, file string, files []string) reader {
 	return rd
 }
 
-// maxFailures is how many failures a report on a document holds. Past it, a
-// session's later lines are checked only for readability (Format 15.3).
+// maxFailures is how many failures a report on a document holds. Past it, the
+// document is checked only for readability (Format 15.3).
 const maxFailures = 1000
 
 type reader struct {
@@ -77,7 +76,6 @@ type reader struct {
 	file    string
 	files   map[string]bool
 	newer   bool
-	full    bool // past maxFailures
 	entries int
 }
 
@@ -172,9 +170,7 @@ func (rd *reader) session(r io.Reader) (*Session, error) {
 		rd.diags = []Diagnostic{{Code: CodeUnreadable, Line: line + 1}}
 		return nil, nil
 	}
-	if !rd.full {
-		rd.checkHead()
-	}
+	rd.checkHead()
 	if len(rd.diags) > 0 {
 		return nil, nil
 	}
@@ -220,24 +216,14 @@ func writeVersion(document, writer string) string {
 // document checks one document or line and decodes it. A message
 // that is I-JSON but not an object fails only the schema (Format 15.3).
 func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
-	at := Diagnostic{Line: line}
-	unreadable := false
-	report := func(code Code, p jsontext.Pointer) {
-		if rd.full && code != CodeUnreadable {
-			return
-		}
-		d := at
-		d.Code, d.Pointer = code, string(p)
-		rd.diags = append(rd.diags, d)
-		unreadable = unreadable || code == CodeUnreadable
-	}
+	rd.at = place{line: line}
 	if len(data) > maxStorySize {
-		report(CodeUnreadable, "")
+		rd.report(CodeUnreadable, "")
 		return false
 	}
 	tree, err := ijson.Decode(data)
 	if e, ok := errors.AsType[*ijson.Error](err); ok {
-		report(CodeUnreadable, e.Pointer)
+		rd.report(CodeUnreadable, e.Pointer)
 		return false
 	}
 	doc, _ := tree.(map[string]any)
@@ -245,45 +231,46 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 		if t, _ := doc["troupe"].(string); versionPattern.MatchString(t) {
 			var supported bool
 			if rd.newer, supported = versions(t, cmp.Or(rd.version, Version)); !supported {
-				report(CodeUnsupportedVersion, "/troupe")
+				rd.report(CodeUnsupportedVersion, "/troupe")
 				return false
 			}
 		}
 		if doc["kind"] != k.kind {
-			report(CodeUnreadable, "")
+			rd.report(CodeUnreadable, "")
 			return false
 		}
 	} else if id, ok := doc["id"].(string); ok {
-		at.Message = validID(id)
+		rd.at.message = validID(id)
 	}
-	sc := scan{report: report, files: rd.files, entries: rd.entries}
+	sc := scan{report: rd.report, files: rd.files, entries: rd.entries}
 	k.scan(&sc, doc)
 	if line > 1 {
 		rd.entries = sc.entries
 	}
-	if unreadable {
+	if rd.unreadable {
 		return false
 	}
-	if rd.full {
+	if rd.full && line > 0 { // a story is returned whatever its failures
 		return true
 	}
-	validate(k.schema(), tree, rd.newer, report)
+	validation{rd.newer, func(loc []string) bool {
+		rd.report(CodeSchema, pointer(loc))
+		return !rd.full
+	}}.walk(k.schema(), tree, nil)
 	if sc.trimmed {
 		data, _ = json.Marshal(tree)
 	}
 	decode(data, v)
+	if rd.full {
+		return true
+	}
 	switch v := v.(type) {
 	case *Story:
 		rd.checkStory(v)
 	case *SessionHeader:
 		rd.header(v)
 	case *Message:
-		rd.message(line, v)
-	}
-	// A mistake can fail several keywords at one place. Count it once.
-	if len(rd.diags) > maxFailures {
-		rd.diags = sortDiagnostics(rd.diags)
-		rd.full = len(rd.diags) > maxFailures
+		rd.message(v)
 	}
 	return true
 }
@@ -291,12 +278,6 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 func (rd *reader) diagnostics() []Diagnostic {
 	if rd.newer && len(rd.diags) > 0 {
 		rd.diags = []Diagnostic{{Code: CodeUnsupportedOrInvalid, Line: min(rd.diags[0].Line, 1), Pointer: "/troupe"}}
-	}
-	for _, d := range rd.diags {
-		if d.Code == CodeUnreadable {
-			rd.diags = []Diagnostic{d}
-			break
-		}
 	}
 	for i := range rd.diags {
 		rd.diags[i].File = rd.file
