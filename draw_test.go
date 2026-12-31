@@ -42,7 +42,7 @@ func TestDrawRevisions(t *testing.T) {
 		point := play.PointAt(state, nil, "")
 		for _, a := range point.Active(nil, draws) {
 			rendering = a.Ref()
-			play.Render(a.Entry.Text, troupe.RenderContext{Owner: a.Owner, EntryID: a.Entry.ID, State: state}, draws)
+			point.RenderEntry(a, draws)
 		}
 	}
 	check := func(id string, fresh ...string) {
@@ -146,7 +146,7 @@ func TestSeededWorkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	evaluate := func(pl *troupe.Play, p *troupe.Point, seed troupe.Seed, reverse bool) map[string]string {
+	evaluate := func(p *troupe.Point, seed troupe.Seed, reverse bool) map[string]string {
 		active := p.Active(nil, seed)
 		if reverse {
 			slices.Reverse(active)
@@ -156,17 +156,17 @@ func TestSeededWorkers(t *testing.T) {
 			if a.Entry.ID == "private" {
 				continue
 			}
-			out[a.Ref()] = pl.Render(a.Entry.Text, troupe.RenderContext{Owner: a.Owner, EntryID: a.Entry.ID, State: p.State()}, seed)
+			out[a.Ref()] = p.RenderEntry(a, seed)
 		}
 		return out
 	}
-	full := first.PointAt(first.Initial(), s.Messages, "")
+	full := first.PointAt(first.Initial(), s.Messages, "narrator")
 	resumed := second.PointAt(restored, s.Messages[2:], "kai")
-	want := evaluate(first, full, troupe.Seed{1}, false)
-	if got := evaluate(second, resumed, troupe.Seed{1}, true); !maps.Equal(got, want) {
+	want := evaluate(full, troupe.Seed{1}, false)
+	if got := evaluate(resumed, troupe.Seed{1}, true); !maps.Equal(got, want) {
 		t.Fatalf("restored draws %v, want %v", got, want)
 	}
-	if other := evaluate(second, resumed, troupe.Seed{2}, true); maps.Equal(other, want) {
+	if other := evaluate(resumed, troupe.Seed{2}, true); maps.Equal(other, want) {
 		t.Error("changing the seed left every draw unchanged")
 	}
 }

@@ -9,11 +9,11 @@ import (
 
 const narrator = "narrator"
 
-// KnowsEntry reports whether char, or the narrator when char is "", knows
+// KnowsEntry reports whether char, or the narrator for "" or "narrator", knows
 // e at this state, independent of applicability or activation. owner is the
 // entry's qualified owner, such as "characters/kai" or "session" (Format 7.4).
 func (s State) KnowsEntry(char, owner string, e *Entry) bool {
-	if char == "" || slices.Contains(e.KnownBy, char) {
+	if characterID(char) == "" || slices.Contains(e.KnownBy, char) {
 		return true
 	}
 	id, character := strings.CutPrefix(owner, "characters/")
@@ -73,7 +73,7 @@ func (pl *Play) KnownBy(before State, m *Message) [][]string {
 			ids = slices.Clone([]string(a))
 		}
 		ids = append(ids, narrator)
-		if id := p.speaker(m); id != "" {
+		if id := m.Speaker(&p); id != "" {
 			ids = append(ids, id)
 		}
 		slices.Sort(ids)
@@ -89,8 +89,14 @@ func (p *Part) witnesses(after []string) Audience {
 	return after
 }
 
-func (p *Part) speaker(m *Message) string {
-	id := cmp.Or(p.Speaker, m.Char)
+// Speaker returns the part's speaker ID, defaulting to the message's Char,
+// or "" for narration (Format 11.1). Resolve the ID with State.CharacterName
+// at this message.
+func (m *Message) Speaker(part *Part) string {
+	return characterID(cmp.Or(part.Speaker, m.Char))
+}
+
+func characterID(id string) string {
 	if id == narrator {
 		return ""
 	}
@@ -101,7 +107,7 @@ func (pl *Play) knowsPart(char string, m *Message, part *Part, after []string) b
 	if flag(m.Hidden) {
 		return false
 	}
-	if char == "" || char == part.speaker(m) {
+	if characterID(char) == "" || char == m.Speaker(part) {
 		return true
 	}
 	a := part.witnesses(after)

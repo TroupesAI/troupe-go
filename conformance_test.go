@@ -289,26 +289,20 @@ func run(t *testing.T, c *testCase, tc test, draws *fixtureDraws) {
 			got = message(part.Message).Content[part.Index].Text
 			break
 		}
-		ctx := troupe.RenderContext{Owner: owner(tc.Owner), State: state, EntryID: tc.Text}
-		switch {
-		case tc.Notes != "":
-			ctx.Char = tc.Notes
-		case tc.For == "narrator":
-			ctx.Narrator = true
-		default:
-			ctx.Char = tc.For
+		if tc.Notes != "" {
+			got = state.Render(tc.Text, owner(""), tc.Notes)
+			break
 		}
-		got = play.Render(tc.Text, ctx, draws)
+		// Repeated text with the same owner represents the same entry
+		// (conformance README section 3.2).
+		entry := troupe.ActiveEntry{Owner: owner(tc.Owner), Entry: troupe.Entry{ID: tc.Text, Text: tc.Text}}
+		got = play.PointAt(state, nil, tc.For).RenderEntry(entry, draws)
 	case "condition", "active":
 		recent, err := pathTo(s, at)
 		if err != nil {
 			t.Fatal(err)
 		}
-		char := cmp.Or(tc.Char, tc.For)
-		if char == "narrator" {
-			char = ""
-		}
-		point := play.PointAt(play.Initial(), recent, char)
+		point := play.PointAt(play.Initial(), recent, cmp.Or(tc.Char, tc.For, "narrator"))
 		if tc.Type == "condition" {
 			result, err := point.Eval(tc.Expr, owner(tc.Self))
 			if err != nil {

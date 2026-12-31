@@ -11,25 +11,27 @@ import (
 	"github.com/TroupesAI/troupe-go/internal/keywords"
 )
 
-// Point is where conditions are evaluated for one character or the narrator
-// (Format 10.1).
+// Point is where entries and conditions are evaluated (Format 10.1).
 type Point struct {
-	play    *Play
-	state   *state
-	char    string
-	within  []string
-	scanned []string // folded text of each known part
-	entries []Entry
-	entryAt map[string]string
+	play      *Play
+	state     *state
+	recipient string
+	within    []string
+	scanned   []string // folded text of each known part
+	entries   []Entry
+	entryAt   map[string]string
 }
 
-// PointAt returns the evaluation point for a reply to the last of recent,
-// for char or the narrator when char is "". Supply the path in order and
-// the state before it. A suffix suffices if it covers the last 20 visible
-// messages with content in the current and preceding rounds (Format 7.2).
-// With no messages the point is at before.
-func (pl *Play) PointAt(before State, recent []Message, char string) *Point {
-	p := &Point{play: pl, state: before.s.clone(), char: char}
+// PointAt returns the evaluation point after recent. Pass a character ID,
+// "narrator" for a narrator reply or "" when no message is being written.
+// With no recipient, activation and conditions use the narrator's knowledge
+// but {{char}} in scenario and world text stays literal (Format 9, 10.1).
+//
+// Supply the path in order and the state before it. A suffix suffices if
+// it covers the last 20 visible messages with content in the current and
+// preceding rounds (Format 7.2). With no messages the point is at before.
+func (pl *Play) PointAt(before State, recent []Message, recipient string) *Point {
+	p := &Point{play: pl, state: before.s.clone(), recipient: recipient}
 	// Skip older content before folding. A long path may have a single round.
 	first := len(recent)
 	for n := 0; first > 0 && n < 20; {
@@ -52,12 +54,12 @@ func (pl *Play) PointAt(before State, recent []Message, char string) *Point {
 		}
 		for j := range m.Content {
 			part := &m.Content[j]
-			if part.Type != "" && part.Type != "text" || !pl.knowsPart(char, m, part, p.state.present) {
+			if part.Type != "" && part.Type != "text" || !pl.knowsPart(recipient, m, part, p.state.present) {
 				continue
 			}
 			text := part.Text
-			if speaker := part.speaker(m); speaker != "" {
-				text = p.State().characterName(speaker) + ": " + text
+			if speaker := m.Speaker(part); speaker != "" {
+				text = p.State().CharacterName(speaker) + ": " + text
 			}
 			parts = append(parts, speech{p.state.round, text})
 		}
@@ -114,7 +116,7 @@ func (p *Point) eval(expr, owner string, hit func(string) bool) (bool, error) {
 		id = owner
 	}
 	var own ownVars
-	char := p.char
+	char := characterID(p.recipient)
 	switch kind {
 	case "characters":
 		char = id

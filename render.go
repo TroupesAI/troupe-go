@@ -13,47 +13,43 @@ import (
 	"github.com/TroupesAI/troupe-go/internal/macro"
 )
 
-// RenderContext is where author text is rendered (Format 9).
-type RenderContext struct {
-	State State
-	// Char is the recipient, or the cast member for cast notes. A
-	// character's own text always uses that character.
-	Char string
-	// Narrator means the text is for the narrator. With neither Char nor
-	// Narrator, no message is being written.
-	Narrator bool
-	// Owner is the qualified owner as ActiveEntry gives it.
-	Owner string
-	// EntryID distinguishes entries drawing random options in the same round.
-	EntryID string
+// Render resolves macros in author text other than entries and openings
+// (Format 9). Give the qualified owner as in ActiveEntry and a character ID,
+// "narrator" or "" for no recipient. For cast notes pass the member's ID
+// as recipient. A character's own text always uses that character.
+func (s State) Render(text, owner, recipient string) string {
+	c := renderContext{s, owner, recipient}
+	result, _ := c.render(text, nil, false)
+	return result
 }
 
-// Render resolves macros in author text (Format 9). Entry texts use
-// draws to share choices across replies in a round. Text added by a
-// message is literal, including entries owned by "session".
-func (pl *Play) Render(text string, c RenderContext, draws Draws) string {
-	if c.Owner == "session" {
-		return text
-	}
-	ref := c.Owner + "/" + c.EntryID
+// RenderEntry resolves the entry for this recipient (Format 7.2, 9).
+// Supply draws for random options. Entries added by messages stay literal.
+func (p *Point) RenderEntry(a ActiveEntry, draws Draws) string {
+	c := renderContext{p.State(), a.Owner, p.recipient}
 	var occurrence uint64
-	result, _ := pl.render(text, c, func(n int) int {
+	result, _ := c.render(a.Entry.Text, func(n int) int {
 		occurrence++
-		return draws.Random(pl.drawKey(c.State.s, ref, "", occurrence), n)
+		return draws.Random(p.play.drawKey(p.state, a.Ref(), "", occurrence), n)
 	}, false)
 	return result
 }
 
-func (pl *Play) render(text string, c RenderContext, draw func(int) int, opening bool) (string, bool) {
-	if !strings.Contains(text, "{{") && !strings.Contains(text, `\`) {
+type renderContext struct {
+	state            State
+	owner, recipient string
+}
+
+func (c renderContext) render(text string, draw func(int) int, opening bool) (string, bool) {
+	if c.owner == "session" || !strings.Contains(text, "{{") && !strings.Contains(text, `\`) {
 		return text, true
 	}
 	tokens, invalid := macro.Parse(text)
 	if invalid {
 		return text, false
 	}
-	if char, ok := strings.CutPrefix(c.Owner, "characters/"); ok {
-		c.Char = char
+	if char, ok := strings.CutPrefix(c.owner, "characters/"); ok {
+		c.recipient = char
 	}
 	// Each substitution, including a whole option, fits or is omitted.
 	// Give up on a large map as soon as it exceeds the remaining budget
@@ -68,6 +64,9 @@ func (pl *Play) render(text string, c RenderContext, draw func(int) int, opening
 		}
 		start, left := out.Len(), out.remaining
 		if t.Kind == macro.Random {
+			if draw == nil {
+				return text, false
+			}
 			option := t.Options[draw(len(t.Options))]
 			for _, inner := range option {
 				if !c.append(&out, inner, skipped) {
@@ -103,7 +102,7 @@ func (e *expansion) put(text string) bool {
 	return true
 }
 
-func (c RenderContext) append(out *expansion, t macro.Token, skipped map[string]int) bool {
+func (c renderContext) append(out *expansion, t macro.Token, skipped map[string]int) bool {
 	left := out.remaining
 	if limit, ok := skipped[t.Text]; ok && left <= limit {
 		out.remaining = -1
@@ -118,19 +117,19 @@ func (c RenderContext) append(out *expansion, t macro.Token, skipped map[string]
 	return ok
 }
 
-func (c RenderContext) write(out *expansion, t macro.Token) bool {
-	s := c.State
+func (c renderContext) write(out *expansion, t macro.Token) bool {
+	s := c.state
 	switch t.Kind {
 	case macro.Char:
-		if c.Char != "" {
-			return out.put(s.characterName(c.Char))
-		}
-		if c.Narrator {
+		if c.recipient == narrator {
 			return out.put(s.scope.narratorName())
+		}
+		if c.recipient != "" {
+			return out.put(s.CharacterName(c.recipient))
 		}
 	case macro.Player:
 		if s.s.player != "" {
-			return out.put(s.characterName(s.s.player))
+			return out.put(s.CharacterName(s.s.player))
 		}
 	case macro.Location:
 		if l := s.scope.all.locations[s.s.location]; l != nil {
@@ -143,7 +142,7 @@ func (c RenderContext) write(out *expansion, t macro.Token) bool {
 			ids = s.s.players
 		}
 		for i, id := range ids {
-			if i > 0 && !out.put(", ") || !out.put(s.characterName(id)) {
+			if i > 0 && !out.put(", ") || !out.put(s.CharacterName(id)) {
 				return false
 			}
 		}
@@ -151,7 +150,7 @@ func (c RenderContext) write(out *expansion, t macro.Token) bool {
 	case macro.State:
 		prefix := ""
 		if t.Path[0] == "own" {
-			prefix = strings.ReplaceAll(c.Owner, "/", ".") + "."
+			prefix = strings.ReplaceAll(c.owner, "/", ".") + "."
 		}
 		b := s.scope.byName[fullName(t.Path, prefix)]
 		if b == nil {
@@ -159,7 +158,7 @@ func (c RenderContext) write(out *expansion, t macro.Token) bool {
 		}
 		var x any
 		if t.KeyAt != 0 || t.Computed != "" {
-			x = s.lookup(b, t.Key, t.Computed, c.Char)
+			x = s.lookup(b, t.Key, t.Computed, characterID(c.recipient))
 		} else {
 			x, _ = s.s.get(s.scope, b.name)
 		}
@@ -188,7 +187,7 @@ func (s State) RenderValue(v *Variable, x any) string {
 // written (Format 9).
 func (s State) RenderKey(v *Variable, key string) string {
 	if v.Per == "cast" {
-		return s.characterName(key)
+		return s.CharacterName(key)
 	}
 	return key
 }
@@ -226,7 +225,7 @@ func (s State) word(v *Variable, text string) string {
 		return label
 	}
 	if v.Type == "character" {
-		return s.characterName(text)
+		return s.CharacterName(text)
 	}
 	return text
 }

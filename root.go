@@ -87,13 +87,13 @@ func (pl *Play) Root(opening string, players []string, choices, changes map[stri
 		if vacant(part.Speaker) {
 			continue
 		}
-		c := RenderContext{State: at, Char: part.speaker(&root), Owner: "scenarios/" + sc.scenario.ID}
+		c := renderContext{at, "scenarios/" + sc.scenario.ID, root.Speaker(&part)}
 		text := &part.Text
 		if part.Src != "" {
 			text = &part.Alt
 		}
 		var ok bool
-		*text, ok = pl.render(*text, c, draw, true)
+		*text, ok = c.render(*text, draw, true)
 		if !ok || utf8.RuneCountInString(*text) > maxPartText {
 			return Message{}, errors.New("troupe: opening exceeds the text limit")
 		}

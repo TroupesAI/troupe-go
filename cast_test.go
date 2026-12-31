@@ -34,3 +34,33 @@ func TestCast(t *testing.T) {
 		t.Errorf("default cast: %+v", roles)
 	}
 }
+
+func TestMessageSpeaker(t *testing.T) {
+	play, s := readPlay(t, `{"troupe":"0.16","kind":"story",
+		"characters":[{"id":"guide","name":"Ann","description":"x"}],
+		"scenarios":[{"id":"s","cast":[{"seat":"you"},{"character":"guide","player":true}]}]}`,
+		`{"troupe":"0.16","kind":"session","id":"x","scenario":"s","characters":[{"id":"you","name":"Pat","description":"x"}]}`,
+		`{"id":"r","from":"model","char":"guide","set":{"scene.present":["guide"],"scene.players":[],"scene.location":""},"content":[{"text":"Hi"},{"speaker":"you","text":"Hey"},{"speaker":"narrator","text":"Rain"}]}`,
+		`{"id":"join","parent":"r","from":"system","set":{"scene.players":["guide"],"scene.present":["you"]}}`,
+		`{"id":"other","parent":"r","from":"model","content":[{"text":"Wind"}]}`)
+	root := &s.Messages[0]
+	for i, want := range []string{"guide", "you", ""} {
+		if got := root.Speaker(&root.Content[i]); got != want {
+			t.Errorf("part %d: speaker %q, want %q", i, got, want)
+		}
+	}
+	if other := &s.Messages[2]; other.Speaker(&other.Content[0]) != "" {
+		t.Error("part without speaker or message char was not narration")
+	}
+	for _, tc := range []struct{ at, guide, seat string }{
+		{"join", "Ann", "Pat"}, {"r", "guide", "you"}, {"other", "guide", "you"},
+	} {
+		state, err := play.StateAt(tc.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if guide, seat := state.CharacterName("guide"), state.CharacterName("you"); guide != tc.guide || seat != tc.seat {
+			t.Errorf("at %s: names %q, %q, want %q, %q", tc.at, guide, seat, tc.guide, tc.seat)
+		}
+	}
+}

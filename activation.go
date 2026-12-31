@@ -113,7 +113,7 @@ func (p *Point) Retrievable() []ActiveEntry {
 func (p *Point) candidates(hit func(string) bool) iter.Seq[ActiveEntry] {
 	return func(yield func(ActiveEntry) bool) {
 		for owner, e := range p.Applicable() {
-			if flag(e.Disabled) || e.Chance != nil && *e.Chance == 0 || !p.State().KnowsEntry(p.char, owner, &e) {
+			if flag(e.Disabled) || e.Chance != nil && *e.Chance == 0 || !p.State().KnowsEntry(p.recipient, owner, &e) {
 				continue
 			}
 			if e.When != "" {

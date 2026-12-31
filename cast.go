@@ -93,7 +93,10 @@ func (s State) unrevealed(id string) bool {
 	return flag(s.scope.member(id).Spoiler) && !s.s.appeared[id]
 }
 
-func (s State) characterName(id string) string {
+// CharacterName returns the character's name at this point on the path,
+// or the ID for an unknown character, a vacant role or a header character
+// that has yet to join (Format 11.2).
+func (s State) CharacterName(id string) string {
 	c := s.scope.all.characters[id]
 	if c == nil || !s.s.joined[id] && (s.scope.header[id] || flag(s.scope.member(id).Player)) {
 		return id
