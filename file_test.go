@@ -29,15 +29,27 @@ func TestFileFields(t *testing.T) {
 		}}}}},
 	}
 	want := []troupe.FileField{
-		{Pointer: "/cover", Path: "cover.png"},
-		{Pointer: "/characters/1/avatar", Path: "images/kai.png"},
-		{Pointer: "/characters/1/images/0/src", Path: "images/guard.png"},
-		{Pointer: "/worlds/0/locations/0/image", MediaType: "image/gif", Data: []byte("GIF")},
-		{Pointer: "/scenarios/0/openings/0/content/1/src", Path: "map.webp"},
-		{Pointer: "/scenarios/0/openings/0/content/2/src", Path: "clip.WEBM"},
-		{Pointer: "/scenarios/0/openings/0/content/3/src", MediaType: "audio/mpeg", Data: []byte("GIF")},
+		{Kind: "image", Pointer: "/cover", Path: "cover.png"},
+		{Kind: "image", Pointer: "/characters/1/avatar", Path: "images/kai.png"},
+		{Kind: "image", Pointer: "/characters/1/images/0/src", Path: "images/guard.png"},
+		{Kind: "image", Pointer: "/worlds/0/locations/0/image", MediaType: "image/gif", Data: []byte("GIF")},
+		{Kind: "image", Pointer: "/scenarios/0/openings/0/content/1/src", Path: "map.webp"},
+		{Kind: "video", Pointer: "/scenarios/0/openings/0/content/2/src", Path: "clip.WEBM"},
+		{Kind: "audio", Pointer: "/scenarios/0/openings/0/content/3/src", MediaType: "audio/mpeg", Data: []byte("GIF")},
 	}
 	if got := slices.Collect(st.FileFields()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+
+	session := troupe.Session{
+		Header:   troupe.SessionHeader{Characters: []troupe.Character{{Avatar: "same.mp3"}}},
+		Messages: []troupe.Message{{Content: []troupe.Part{{Type: "audio", Src: "same.mp3"}}}},
+	}
+	want = []troupe.FileField{
+		{Line: 1, Kind: "image", Pointer: "/characters/0/avatar", Path: "same.mp3"},
+		{Line: 2, Kind: "audio", Pointer: "/content/0/src", Path: "same.mp3"},
+	}
+	if got := slices.Collect(session.FileFields()); !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 }

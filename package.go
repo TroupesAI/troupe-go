@@ -306,6 +306,41 @@ func (s *source) ReadAt(p []byte, off int64) (int, error) {
 	return n, err
 }
 
+// CheckPackagePaths checks a proposed list of package file paths for valid
+// names, clashes and the file count limit (Format 12.3, 14). Include every
+// retained path and any root documents. A partial list need not have a root.
+func CheckPackagePaths(paths []string) error {
+	for i, path := range paths {
+		if err := checkPath(path, i); err != nil {
+			return err
+		}
+	}
+	return checkClashes(paths)
+}
+
+func checkPath(path string, count int) error {
+	if !isPackageFile(path) {
+		return fmt.Errorf("troupe: %q isn't a package path", path)
+	}
+	if count == maxZipEntries {
+		return errors.New("troupe: the package is over its limit of files")
+	}
+	return nil
+}
+
+func checkClashes(paths []string) error {
+	clash := clashes(paths)
+	if len(clash) == 0 {
+		return nil
+	}
+	for _, path := range slices.Sorted(slices.Values(paths)) {
+		if clash[asciiLower(path)] {
+			return fmt.Errorf("troupe: %q clashes with another file's path", path)
+		}
+	}
+	return nil
+}
+
 // PackageWriter writes a package, a ZIP archive whose layout, names and
 // limits follow Format 12.3 and 14. It writes each file as given, so the
 // documents it holds conform only when the caller's do, and the caller
@@ -332,13 +367,11 @@ func NewPackageWriter(w io.Writer) *PackageWriter {
 // isn't a package path, for a file past the package's 10,000, or the
 // writer's. Close judges how the paths clash.
 func (pw *PackageWriter) Create(path string) (io.Writer, error) {
-	switch {
-	case pw.err != nil:
+	if pw.err != nil {
 		return nil, pw.err
-	case !isPackageFile(path):
-		return nil, fmt.Errorf("troupe: %q isn't a package path", path)
-	case len(pw.paths) == maxZipEntries:
-		return nil, errors.New("troupe: the package is over its limit of files")
+	}
+	if err := checkPath(path, len(pw.paths)); err != nil {
+		return nil, err
 	}
 	w, err := pw.zw.Create(path)
 	if err != nil {
@@ -362,11 +395,8 @@ func (pw *PackageWriter) Close() error {
 	if !pw.root {
 		return errors.New("troupe: the package has no root document")
 	}
-	clash := clashes(pw.paths)
-	for _, path := range slices.Sorted(slices.Values(pw.paths)) {
-		if clash[asciiLower(path)] {
-			return fmt.Errorf("troupe: %q clashes with another file's path", path)
-		}
+	if err := checkClashes(pw.paths); err != nil {
+		return err
 	}
 	return pw.zw.Close()
 }

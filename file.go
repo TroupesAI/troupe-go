@@ -19,6 +19,7 @@ import (
 type FileField struct {
 	Line      int    // the session line holding the field, from 1 for its header; 0 in a story
 	Pointer   string // the field, as a JSON Pointer into its document
+	Kind      string // "image", "audio" or "video", as declared by the field
 	Path      string // a package path
 	MediaType string // a data: URI's media type, such as "image/png"
 	Data      []byte // a data: URI's content, decoded
@@ -53,7 +54,7 @@ func (s *Session) FileFields() iter.Seq[FileField] {
 func fileFields(line int, slots iter.Seq[slot], yield func(FileField) bool) bool {
 	for s := range slots {
 		if f, ok := fileValue(s); ok {
-			f.Line, f.Pointer = line, s.pointer
+			f.Line, f.Pointer, f.Kind = line, s.pointer, s.media
 			if !yield(f) {
 				return false
 			}

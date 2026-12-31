@@ -75,7 +75,16 @@ func TestPackageWriterErrors(t *testing.T) {
 		t.Error("Create after a failed Close: no error")
 	}
 
+	if err := troupe.CheckPackagePaths([]string{"images/a/b.png", "Images/a/c.png", "images-x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := troupe.CheckPackagePaths([]string{"a/../b"}); err == nil {
+		t.Error("accepted an invalid package path")
+	}
 	for _, path := range []string{"Images/A/b.png", "images", "IMAGES/A", "images/a/b.png/c"} {
+		if err := troupe.CheckPackagePaths([]string{path, "images/a/b.png"}); err == nil {
+			t.Errorf("accepted %q beside images/a/b.png", path)
+		}
 		pw := troupe.NewPackageWriter(io.Discard)
 		for _, p := range []string{"story.json", "images/a/b.png", path} {
 			if _, err := pw.Create(p); err != nil {
@@ -88,10 +97,15 @@ func TestPackageWriterErrors(t *testing.T) {
 	}
 
 	pw = troupe.NewPackageWriter(io.Discard)
+	var paths []string
 	for i := range 10_000 {
-		if _, err := pw.Create(strconv.Itoa(i)); err != nil {
+		paths = append(paths, strconv.Itoa(i))
+		if _, err := pw.Create(paths[i]); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := troupe.CheckPackagePaths(append(paths, "story.json")); err == nil {
+		t.Error("accepted more than 10,000 paths")
 	}
 	if _, err := pw.Create("story.json"); err == nil {
 		t.Error("Create of a file past 10,000: no error")
