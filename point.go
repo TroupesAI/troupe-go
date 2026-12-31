@@ -218,6 +218,10 @@ func elapsed(before, at string) any {
 func validCondition(expr string, scenario *Scenario, n *names, own ownVars, sessionEntry bool) bool {
 	return condition.Parse(expr).Valid(func(sel *condition.Selection) condition.Kind {
 		path := sel.Names
+		// Even a missing definition needs a legal owner ID (Format 2.3, 10.2).
+		if len(path) == 3 && (slices.Contains(reservedOwnerIDs, path[1]) || path[0] == "worlds" && path[1] == "you") {
+			return 0
+		}
 		if sessionEntry && (path[0] == "state" || path[0] == "characters" && n.characters[path[1]] == nil || path[0] == "worlds" && n.worlds[path[1]] == nil) {
 			return condition.Deferred
 		}

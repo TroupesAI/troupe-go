@@ -10,8 +10,9 @@ import (
 )
 
 // Root makes a system root for opening, or a start without one when opening
-// is empty (Format 11.1). It applies the opening, player choices for variables
-// whose By includes "player", then the message's own changes. draw chooses
+// is empty (Format 11.1). A change to scene.players replaces players from
+// the start. Root applies the opening, player choices for variables whose
+// By includes "player", then the remaining changes. draw chooses
 // a zero-based option for each random macro in the retained parts.
 //
 // It returns no message on an unknown opening, invalid choice or overflow.
@@ -27,20 +28,24 @@ func (pl *Play) Root(opening string, players []string, choices, changes map[stri
 		o = sc.scenario.Openings[i]
 	}
 
+	invalidPlayers := errors.New("troupe: invalid starting players")
+	if raw, ok := changes["scene.players"]; ok {
+		players = nil
+		if raw.Kind() != '[' || json.Unmarshal(raw, &players) != nil {
+			return Message{}, invalidPlayers
+		}
+	}
 	if len(players) > 1000 || len(index(players)) != len(players) {
-		return Message{}, errors.New("troupe: invalid starting players")
+		return Message{}, invalidPlayers
 	}
 	start := pl.initial.clone()
 	start.join(sc, players, true, &ownership{})
-	vacant := func(id string) bool {
-		return !start.joined[id] && (sc.openingKeys[id] || flag(sc.member(id).Player))
-	}
 	var present []string
 	if raw := o.Set["scene.present"]; raw != nil {
 		if json.Unmarshal(raw, &present) != nil {
 			return Message{}, errors.New("troupe: invalid opening presence")
 		}
-		present = slices.DeleteFunc(present, vacant)
+		present = slices.DeleteFunc(present, func(id string) bool { return start.vacant(sc, id) })
 		for _, id := range players {
 			if !flag(sc.member(id).Spoiler) && !slices.Contains(present, id) {
 				present = append(present, id)
@@ -79,12 +84,12 @@ func (pl *Play) Root(opening string, players []string, choices, changes map[stri
 	// Bound the entire line as parts expand, before retaining more than
 	// the line can hold. Its ID needs at least one byte (Format 2.3, 9, 14).
 	data, err := json.Marshal(root, jsontext.CanonicalizeRawFloats(true))
-	if err != nil || len(data) >= maxStorySize || len(at.s.present) > 1000 || len(at.s.players) > 1000 {
+	if err != nil || len(data) >= maxStorySize || len(at.s.present) > 1000 {
 		return Message{}, errors.New("troupe: invalid root set")
 	}
 	size := len(data)
 	for _, part := range o.Content {
-		if vacant(part.Speaker) {
+		if at.s.vacant(sc, part.Speaker) {
 			continue
 		}
 		c := renderContext{at, "scenarios/" + sc.scenario.ID, root.Speaker(&part)}
@@ -110,4 +115,8 @@ func (pl *Play) Root(opening string, players []string, choices, changes map[stri
 		root.Content = append(root.Content, part)
 	}
 	return root, nil
+}
+
+func (s *state) vacant(sc *scope, id string) bool {
+	return !s.joined[id] && (sc.openingKeys[id] || flag(sc.member(id).Player))
 }

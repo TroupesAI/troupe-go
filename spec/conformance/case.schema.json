@@ -561,6 +561,9 @@
                 "set": {
                   "type": "object"
                 },
+                "changes": {
+                  "type": "object"
+                },
                 "expect": {
                   "type": "object",
                   "additionalProperties": false,

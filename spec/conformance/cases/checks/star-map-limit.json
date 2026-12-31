@@ -1,5 +1,5 @@
 {
-  "description": "An inventory is one value. Its 257th key exceeds the limit even when all counts are zero (Format 8.3, 8.5, 14).",
+  "description": "The 257th inventory key exceeds the limit. A bad key counts once, and bad items under another key keep their own locations (Format 8.3, 8.5, 14, 15.3).",
   "session": {
     "header": {
       "kind": "session",
@@ -272,6 +272,16 @@
             "k254": 0,
             "k255": 0,
             "k256": 0
+          },
+          "state.gear": {
+            "bad\nkey": [
+              1,
+              2
+            ],
+            "a/b~": [
+              1,
+              2
+            ]
           }
         }
       }
@@ -288,6 +298,18 @@
           {
             "code": "SCHEMA",
             "at": "message:1/set/state.bag"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/state.gear/bad\nkey"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/state.gear/a~1b~0/0"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/state.gear/a~1b~0/1"
           }
         ]
       }

@@ -1,5 +1,5 @@
 {
-  "description": "After a revision the last compatible write wins, or the current default. One wrong member invalidates the whole inventory write. A removed speaker or location still has an ID (Format 8.6, 9, 10.2, 11.6).",
+  "description": "After a revision the last compatible write wins, or the current default. One wrong member invalidates the whole inventory write. Legal IDs survive missing definitions (Format 2.3, 2.4, 8.6, 9, 10.2, 11.6).",
   "story": {
     "kind": "story",
     "characters": [
@@ -98,7 +98,9 @@
           "state.suspect": "bea",
           "state.bag": {
             "book": 1
-          }
+          },
+          "characters.you.player": 2,
+          "state.narrator.you": 4
         }
       },
       {
@@ -121,7 +123,8 @@
         },
         "drop": [
           "characters/bea/secret",
-          "session/never"
+          "session/never",
+          "characters/you/session"
         ]
       },
       {
@@ -140,6 +143,12 @@
             "text": "old",
             "knownBy": "everyone",
             "when": "state.gone == 'x' || true"
+          },
+          {
+            "id": "nerve",
+            "text": "nerve",
+            "knownBy": "everyone",
+            "when": "characters.bea.nerve == 3 || true"
           },
           {
             "id": "wrong_type",

@@ -1,5 +1,5 @@
 {
-  "description": "Schema failures in cast members, entries, variables and media (Format 4, 6.1, 7, 8.1, 8.3, 12.2, 15.3).",
+  "description": "Schema failures in cast members, entries, variables and media (Format 2.3, 4, 6.1, 7, 8.1, 8.3, 12.2, 15.3).",
   "story": {
     "kind": "story",
     "characters": [
@@ -84,6 +84,9 @@
           },
           {
             "character": "a"
+          },
+          {
+            "character": "you"
           }
         ],
         "variables": [
@@ -201,6 +204,10 @@
           {
             "code": "SCHEMA",
             "at": "/scenarios/0/cast/0"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/cast/2/character"
           },
           {
             "code": "SCHEMA",

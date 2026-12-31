@@ -1,5 +1,5 @@
 {
-  "description": "Vacant seats and unclaimed player roles contribute neither presence nor speech. Their recorded values wait for them. An opening can bring in other characters or reveal a spoiler (Format 6.1, 8.6, 11.1, 11.2).",
+  "description": "The recorded scene determines the cast for opening speech and replay. Presence can fill a seat but cannot claim a reserved role. An opening can bring in other characters or reveal a spoiler (Format 6.1, 8.6, 9, 11.1, 11.2).",
   "story": {
     "kind": "story",
     "characters": [
@@ -66,11 +66,11 @@
             "content": [
               {
                 "speaker": "boss",
-                "text": "Mine."
+                "text": "I'm {{char}}."
               },
               {
                 "speaker": "bea",
-                "text": "Yes."
+                "text": "I'm {{char}}."
               }
             ]
           },
@@ -79,6 +79,7 @@
             "set": {
               "scene.present": [
                 "zed",
+                "bea",
                 "cy"
               ]
             }
@@ -105,7 +106,54 @@
         }
       ]
     },
-    "messages": []
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "opening": "o",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "bea"
+          ],
+          "scene.players": [],
+          "state.trust.boss": 9,
+          "state.trust.bea": 4
+        },
+        "content": [
+          {
+            "speaker": "bea",
+            "text": "Still here."
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "from": "system",
+        "opening": "o",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "boss"
+          ],
+          "scene.players": [
+            "bea"
+          ],
+          "state.trust.boss": 9,
+          "state.trust.bea": 4
+        },
+        "content": [
+          {
+            "speaker": "boss",
+            "text": "I'm Pat."
+          },
+          {
+            "speaker": "bea",
+            "text": "I'm Bea."
+          }
+        ]
+      }
+    ]
   },
   "tests": [
     {
@@ -116,10 +164,16 @@
     },
     {
       "type": "root",
+      "name": "default presence uses the final players in cast order",
       "players": [
-        "quin",
-        "boss"
+        "bea"
       ],
+      "changes": {
+        "scene.players": [
+          "quin",
+          "boss"
+        ]
+      },
       "expect": {
         "set": {
           "scene.location": "",
@@ -137,8 +191,14 @@
     },
     {
       "type": "root",
+      "name": "clearing the players removes the role from opening presence and speech",
       "opening": "o",
-      "players": [],
+      "players": [
+        "bea"
+      ],
+      "changes": {
+        "scene.players": []
+      },
       "expect": {
         "set": {
           "scene.location": "",
@@ -153,16 +213,22 @@
     },
     {
       "type": "root",
+      "name": "the root claims a role offstage and fills a seat by presence",
       "opening": "o",
-      "players": [
-        "bea"
-      ],
+      "players": [],
+      "changes": {
+        "scene.players": [
+          "bea"
+        ],
+        "scene.present": [
+          "boss"
+        ]
+      },
       "expect": {
         "set": {
           "scene.location": "",
           "scene.present": [
-            "ann",
-            "bea"
+            "boss"
           ],
           "scene.players": [
             "bea"
@@ -172,31 +238,66 @@
         },
         "content": [
           {
+            "speaker": "boss",
+            "text": "I'm Pat."
+          },
+          {
             "speaker": "bea",
-            "text": "Yes."
+            "text": "I'm Bea."
           }
         ]
       }
     },
     {
       "type": "root",
+      "name": "a newly claimed role keeps its place in the opening's list",
       "opening": "visit",
       "players": [
         "ann"
       ],
+      "changes": {
+        "scene.players": [
+          "ann",
+          "bea"
+        ]
+      },
       "expect": {
         "set": {
           "scene.location": "",
           "scene.present": [
             "zed",
+            "bea",
             "cy",
             "ann"
           ],
           "scene.players": [
-            "ann"
+            "ann",
+            "bea"
           ]
         }
       }
+    },
+    {
+      "type": "macro",
+      "name": "replay keeps the recorded speech even when the role is vacant",
+      "part": {
+        "message": "1",
+        "index": 0
+      },
+      "expect": "Still here."
+    },
+    {
+      "type": "macro",
+      "name": "neither recorded presence nor speech claims the role",
+      "at": "1",
+      "text": "{{scene.present}} | {{state.trust}}",
+      "expect": "bea | Ann: 0, Cy: 0"
+    },
+    {
+      "type": "macro",
+      "at": "2",
+      "text": "{{scene.present}} | {{state.trust}}",
+      "expect": "Pat | Pat: 9, Ann: 0, Bea: 4, Cy: 0"
     }
   ]
 }

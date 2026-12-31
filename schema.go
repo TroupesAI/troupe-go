@@ -40,8 +40,9 @@ func (p base64Pattern) MatchString(s string) bool {
 }
 
 type schemaSet struct {
-	story, header, message *jsonschema.Schema
-	media                  map[string]*jsonschema.Schema
+	story, header, message             *jsonschema.Schema
+	stateValue, keyValue, characterIDs *jsonschema.Schema
+	media                              map[string]*jsonschema.Schema
 }
 
 // schemas compiles the embedded schemas on first use. Each is registered under
@@ -74,10 +75,13 @@ var schemas = sync.OnceValue(func() schemaSet {
 		}
 	}
 	set := schemaSet{
-		story:   c.MustCompile(ids["story"]),
-		header:  c.MustCompile(ids["session-header"]),
-		message: c.MustCompile(ids["message"]),
-		media:   map[string]*jsonschema.Schema{},
+		story:        c.MustCompile(ids["story"]),
+		header:       c.MustCompile(ids["session-header"]),
+		message:      c.MustCompile(ids["message"]),
+		stateValue:   c.MustCompile(ids["story"] + "#/$defs/stateValue"),
+		keyValue:     c.MustCompile(ids["story"] + "#/$defs/keyValue"),
+		characterIDs: c.MustCompile(ids["story"] + "#/$defs/characterIds"),
+		media:        map[string]*jsonschema.Schema{},
 	}
 	for _, media := range []string{"image", "audio", "video"} {
 		set.media[media] = c.MustCompile(ids["story"] + "#/$defs/" + media)
@@ -92,6 +96,7 @@ var schemas = sync.OnceValue(func() schemaSet {
 type validation struct {
 	newer bool // the document is of a newer minor
 	*checker
+	scan *scan
 }
 
 func (v validation) fail(loc []string) bool {
@@ -105,9 +110,6 @@ func (v validation) walk(s *jsonschema.Schema, x any, loc []string) bool {
 	case []any, map[string]any:
 	default:
 		return s.Validate(x) == nil || v.fail(loc)
-	}
-	if s.Ref != nil && !v.walk(s.Ref, x, loc) {
-		return false
 	}
 	for _, all := range s.AllOf {
 		if !v.walk(all, x, loc) {
@@ -147,6 +149,11 @@ func (v validation) walk(s *jsonschema.Schema, x any, loc []string) bool {
 			}
 		}
 	}
+	// An opening restricts names alongside $ref. Reject them before the
+	// referenced schema descends into their values (Format 15.3).
+	if s.Ref != nil && !v.walk(s.Ref, x, loc) {
+		return false
+	}
 	// Judge an object once member has removed what a newer minor adds, since
 	// one such as a story reference can then be empty (Format 13).
 	return alone(s).Validate(x) == nil || v.fail(loc)
@@ -156,10 +163,13 @@ func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string
 	if dependent := s.DependentSchemas[name]; dependent != nil && !v.walk(dependent, obj, loc) {
 		return false
 	}
-	if s.PropertyNames != nil && s.PropertyNames.Validate(name) != nil {
-		v.record(CodeSchema, pointer(append(loc, name)), true)
-		if v.full {
-			return false
+	if s.PropertyNames != nil {
+		if len(v.failures) != 0 && v.badName(pointer(append(loc, name))) {
+			return true
+		}
+		if s.PropertyNames.Validate(name) != nil {
+			v.record(CodeSchema, pointer(append(loc, name)), true)
+			return !v.full
 		}
 	}
 	property := s.Properties[name]
@@ -176,7 +186,28 @@ func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string
 	if property == nil {
 		property, _ = s.AdditionalProperties.(*jsonschema.Schema)
 	}
-	return property == nil || v.walk(property, obj[name], append(loc, name))
+	if property == nil {
+		return true
+	}
+	// Bound state collections only after their names pass. Even a limit
+	// failure below a bad name would repeat it in a child pointer.
+	switch x := obj[name].(type) {
+	case []any:
+		defs := schemas()
+		switch property.Ref {
+		case defs.stateValue, defs.keyValue:
+			v.scan.lists(pointer(loc), obj, maxSetMembers, name)
+		case defs.characterIDs:
+			v.scan.lists(pointer(loc), obj, 1000, name)
+		}
+	case map[string]any:
+		if len(x) > maxSetMembers && property.Ref == schemas().stateValue {
+			clear(x)
+			v.scan.trimmed = true
+			return v.fail(append(loc, name))
+		}
+	}
+	return !v.full && v.walk(property, obj[name], append(loc, name))
 }
 
 func (v validation) anyOf(s *jsonschema.Schema, x any, loc []string) bool {

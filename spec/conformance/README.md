@@ -106,6 +106,8 @@ For a report marked as possibly incomplete (Format 15.3), require at least 1,000
 
 Point to the offending value, including a forbidden property, reference or repeated ID. A state key is one pointer segment. Use the containing object for a missing property or forbidden combination, the list for duplicate list items and `min` for contradictory bounds.
 
+For an invalid member name, use the pointer to that member. Count it once even if the reader also reports failures within its value (Format 15.3).
+
 ### 3.5 `knows` (Format 7.4, 11.5)
 
 | Input | Meaning |
@@ -129,7 +131,7 @@ Point to the offending value, including a forbidden property, reference or repea
 
 Read and check the input as in Format 15.3. Compare codes as in section 3.4. The `reader` fixtures exercise the rules from 1.0 without changing which files a draft reader accepts.
 
-When given, `expect.failures` counts independent failures in a single document. Require at least that many distinct code and location pairs for a complete report. Different lines count as different locations even without message IDs.
+When given, `expect.failures` counts independent failures in a single document (section 3.4). A count below 1,000 requires a complete report. A complete report must have at least that many distinct code and location pairs. Different lines count as different locations even without message IDs.
 
 For a package, classify it by its root documents and compare the result with `expect.package` when given. A story reader stops there for a session package. Otherwise check the archive, each document separately, the media paths and any explicit story IDs (Format 12.3, 15.3). Compare `expect.codes` with the union of codes. Where given, `expect.documents` also checks the codes for each named document.
 
@@ -146,16 +148,17 @@ With `expect.rewrite`, a writer also changes the `name` of each root document to
 
 `expect` lists active entry references (Format 2.4). List character, world and scenario entries together in code point order, then session entries in order of last addition. This comparison tests replacement order without prescribing placement across owners.
 
-### 3.8 `root` (Format 6.3, 8.6, 11.1)
+### 3.8 `root` (Format 6.3, 8.6, 11.1, 11.2)
 
 | Input | Meaning |
 | --- | --- |
 | `opening` | ID of the opening to play. Omit for a start without an opening. |
-| `players` | IDs of the characters people play, in order. |
+| `players` | IDs of the characters people play, in order, before any changes by the message. |
 | `set` | Optional starting values chosen by the players. |
+| `changes` | Optional state keys and values set by the message itself. |
 | `draws` | Zero-based option indices for `random` in the retained parts, in part order and left to right. |
 
-Use the case's scenario and any header definitions to start a new path. Compare `expect` with the root's complete `set` and any opening `content`, before adding any other text or changes.
+Use the case's scenario and any header definitions to start a new path. Compare `expect` with the root's complete `set` and any opening `content`.
 
 With `expect.writeError`, the write must fail without saving any part of the message or drawing again.
 

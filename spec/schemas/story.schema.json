@@ -109,35 +109,17 @@
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
       "maxLength": 1000
     },
-    "id": {
-      "description": "An author ID (Format 2.3).",
+    "authorIds": {
+      "description": "No reserved word as an ID on its own or in a reference (Format 2.3, 2.4).",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{0,63}$",
       "not": {
-        "enum": [
-          "as",
-          "break",
-          "const",
-          "continue",
-          "else",
-          "false",
-          "for",
-          "function",
-          "if",
-          "import",
-          "in",
-          "let",
-          "loop",
-          "namespace",
-          "null",
-          "package",
-          "return",
-          "true",
-          "var",
-          "void",
-          "while"
-        ]
+        "pattern": "(^|[./])(as|break|const|continue|else|false|for|function|if|import|in|let|loop|namespace|null|package|return|true|var|void|while)([./]|$)"
       }
+    },
+    "id": {
+      "$ref": "#/$defs/authorIds",
+      "description": "An author ID (Format 2.3).",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
     },
     "characterId": {
       "$ref": "#/$defs/id",
@@ -157,14 +139,25 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{1,64}$"
     },
+    "reference": {
+      "$ref": "#/$defs/authorIds",
+      "description": "An owner ID must be legal for its kind (Format 2.3, 2.4).",
+      "not": {
+        "pattern": "^(characters|worlds|scenarios)[./](char|player|narrator|everyone|session)[./]|^(worlds|scenarios)[./]you[./]"
+      }
+    },
     "entryRef": {
+      "$ref": "#/$defs/reference",
       "description": "An entry reference (Format 2.4).",
-      "type": "string",
       "pattern": "^(session|(characters|worlds|scenarios)/[a-z][a-z0-9_]{0,63})/[a-z][a-z0-9_]{0,63}$"
     },
     "stateKey": {
-      "type": "string",
-      "pattern": "^((state|characters\\.[a-z][a-z0-9_]{0,63}|worlds\\.[a-z][a-z0-9_]{0,63})(\\.[a-z][a-z0-9_]{0,63}){1,2}|scene\\.(location|present|players))$"
+      "$ref": "#/$defs/reference",
+      "description": "Only a character or seat ID can follow the variable ID (Format 8.5).",
+      "pattern": "^((state|characters\\.[a-z][a-z0-9_]{0,63}|worlds\\.[a-z][a-z0-9_]{0,63})(\\.[a-z][a-z0-9_]{0,63}){1,2}|scene\\.(location|present|players))$",
+      "not": {
+        "pattern": "^(state|(characters|worlds)\\.[^.]+)\\.[^.]+\\.(char|player|narrator|everyone|session)$"
+      }
     },
     "stateValues": {
       "description": "State keys with absolute values (Format 8.5).",
@@ -643,7 +636,7 @@
           "$ref": "#/$defs/characterId"
         },
         "character": {
-          "$ref": "#/$defs/characterId"
+          "$ref": "#/$defs/settingId"
         },
         "notes": {
           "$ref": "#/$defs/longText"
@@ -691,6 +684,11 @@
         },
         "set": {
           "$ref": "#/$defs/stateValues",
+          "propertyNames": {
+            "not": {
+              "pattern": "^characters\\.you\\."
+            }
+          },
           "properties": {
             "scene.players": false
           }
@@ -1096,7 +1094,7 @@
     },
     "settingId": {
       "$ref": "#/$defs/characterId",
-      "description": "A world or scenario ID.",
+      "description": "The ID of a story character, world or scenario.",
       "not": {
         "const": "you"
       }

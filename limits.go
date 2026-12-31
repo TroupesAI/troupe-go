@@ -3,9 +3,7 @@ package troupe
 import (
 	"encoding/json/jsontext"
 	"iter"
-	"maps"
 	"regexp"
-	"slices"
 	"strconv"
 )
 
@@ -58,7 +56,6 @@ func (s *scan) story(doc map[string]any) {
 		s.lists(p, sc, 1000, "cast", "worlds")
 		for op, o := range each(sc, p, "openings") {
 			s.content(op, o)
-			s.set(op, o)
 		}
 	}
 }
@@ -101,7 +98,6 @@ func (s *scan) header(doc map[string]any) {
 func (s *scan) message(doc map[string]any) {
 	s.partPaths("", doc)
 	s.content("", doc)
-	s.set("", doc)
 	s.lists("", doc, 1000, "drop")
 	s.entryLists("", doc, maxSessionEntries)
 }
@@ -111,12 +107,6 @@ func (s *scan) owner(p jsontext.Pointer, o map[string]any) {
 	s.count(p, o, "variables", &s.variables, maxVariables)
 	for q, v := range each(o, p, "variables") {
 		s.lists(q, v, 1000, "values", "by")
-		s.value(q, v, "initial")
-		if m, ok := v["initialFor"].(map[string]any); ok {
-			for _, k := range slices.Sorted(maps.Keys(m)) {
-				s.value(q.AppendToken("initialFor"), m, k)
-			}
-		}
 	}
 }
 
@@ -124,43 +114,6 @@ func (s *scan) entryLists(p jsontext.Pointer, o map[string]any, limit int) {
 	s.count(p, o, "entries", &s.entries, limit)
 	for q, e := range each(o, p, "entries") {
 		s.lists(q, e, 1000, "keywords", "knownBy")
-	}
-}
-
-func (s *scan) set(p jsontext.Pointer, o map[string]any) {
-	set, _ := o["set"].(map[string]any)
-	for _, k := range slices.Sorted(maps.Keys(set)) {
-		if k == "scene.present" || k == "scene.players" {
-			s.lists(p.AppendToken("set"), set, 1000, k)
-		} else {
-			s.value(p.AppendToken("set"), set, k)
-		}
-	}
-}
-
-func (s *scan) value(p jsontext.Pointer, o map[string]any, key string) {
-	// State keys and initialFor IDs are ASCII (Format 2.3, 8.5).
-	// Bound the prefix before copying it into each member's pointer.
-	if len(key) > 1000 {
-		s.report(CodeSchema, p.AppendToken(key))
-		delete(o, key)
-		s.trimmed = true
-		return
-	}
-	m, ok := o[key].(map[string]any)
-	if !ok {
-		s.lists(p, o, maxSetMembers, key)
-		return
-	}
-	if len(m) > maxSetMembers {
-		s.report(CodeSchema, p.AppendToken(key))
-		delete(o, key)
-		s.trimmed = true
-		return
-	}
-	p = p.AppendToken(key)
-	for _, name := range slices.Sorted(maps.Keys(m)) {
-		s.lists(p, m, maxSetMembers, name)
 	}
 }
 

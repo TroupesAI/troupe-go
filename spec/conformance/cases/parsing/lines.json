@@ -1,5 +1,5 @@
 {
-  "description": "Sessions (Format 11, 15.3): session lines end with LF or CRLF and the last newline is optional; an unreadable line is UNREADABLE, and the session is then reported with that code only",
+  "description": "Session lines end with LF or CRLF. The final newline is optional. A limit on independent failures cannot hide an unreadable line (Format 8.3, 11, 14, 15.3).",
   "tests": [
     {
       "type": "parse",
@@ -43,6 +43,22 @@
           "UNKNOWN_REFERENCE"
         ],
         "failures": 1001,
+        "package": "session"
+      }
+    },
+    {
+      "type": "parse",
+      "name": "invalid inventory keys cannot fill the report with errors in their values",
+      "note": "Four keys of 4,001 characters each hold 250 invalid set members. Only the four keys and the next line's unknown parent count.",
+      "level": "session",
+      "kind": "package",
+      "base64": "UEsDBBQAAAAIAAAAIQB9c0Nt7QAAAF5HAAANAAAAc2Vzc2lvbi5qc29ubO3cMW7DMAxA0T3H4CwYSYcOvkQPUGhQHDYVGkuGpAIJDN+9UhJk6u7B/3GxKJqezYGzlBR/J5Ve9t3hXYz8+HCqp6w5+xhqwrfjdHG3+pwHDS752Apk2c2Py0O9+UpxbNlbLjq2Si3Sz/cXtLvEwZXWrZdnE+2mpFlDLfq0r1T9iKb8TBVXtDu6c2vjAAAAAADA+uo/+94QGwtr5AgAAAAAANbHZGaLYY0MAAAAAABgfUxmthjWyAkAAAAAAKyPycwWwy7La6XNmxiZXLovqJHR5+zD+Z8tN0MM5bHEZpai11b8kaZvFzpZ7LL7A1BLAQIUAxQAAAAIAAAAIQB9c0Nt7QAAAF5HAAANAAAAAAAAAAAAAACkgQAAAABzZXNzaW9uLmpzb25sUEsFBgAAAAABAAEAOwAAABgBAAAAAA==",
+      "expect": {
+        "codes": [
+          "SCHEMA",
+          "UNKNOWN_REFERENCE"
+        ],
+        "failures": 5,
         "package": "session"
       }
     },

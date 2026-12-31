@@ -89,9 +89,8 @@ func validID(id string) string {
 	return ""
 }
 
-// A key and its value can fail independently at the same pointer
-// (initialFor and set). A second diagnosis of either, such as an invalid
-// default already rejected by the schema, adds no failure (Format 15.3).
+// A legal key can fail to resolve independently of a bad value at the
+// same pointer. An invalid name rules out the whole member (Format 15.3).
 type failure struct {
 	line int
 	at   jsontext.Pointer
@@ -103,17 +102,22 @@ func (c *checker) report(code Code, p jsontext.Pointer) {
 }
 
 // Check maps in key order so the same failures fill the report each time.
-func (c *checker) keys(m map[string]jsontext.Value) iter.Seq[string] {
-	return func(yield func(string) bool) {
+func (c *checker) keys(p jsontext.Pointer, m map[string]jsontext.Value) iter.Seq2[string, jsontext.Pointer] {
+	return func(yield func(string, jsontext.Pointer) bool) {
 		if c.full {
 			return
 		}
 		for _, key := range slices.Sorted(maps.Keys(m)) {
-			if c.full || !yield(key) {
+			q := p.AppendToken(key)
+			if c.full || !c.badName(q) && !yield(key, q) {
 				return
 			}
 		}
 	}
+}
+
+func (c *checker) badName(p jsontext.Pointer) bool {
+	return c.failures[failure{c.at.line, p, true}] == CodeSchema
 }
 
 func (c *checker) record(code Code, p jsontext.Pointer, key bool) {
@@ -423,19 +427,18 @@ func (c *checker) variables(p jsontext.Pointer, vars []Variable, s *Scenario, ow
 		if v.Initial != nil {
 			c.authored(ptr(q, "initial"), v, values, v.Initial)
 		}
-		for id := range c.keys(v.InitialFor) {
-			at := ptr(q, "initialFor", id)
+		for id, at := range c.keys(ptr(q, "initialFor"), v.InitialFor) {
 			if c.unknownCharacter(id) {
 				c.record(CodeUnknownReference, at, true)
 			}
-			c.authored(at, v, values, v.InitialFor[id])
+			c.authoredKey(at, v, values, v.InitialFor[id])
 		}
 	}
 }
 
 func (c *checker) opening(p jsontext.Pointer, set map[string]jsontext.Value, sc *scope) {
-	for key := range c.keys(set) {
-		q, raw := ptr(p, key), set[key]
+	for key, q := range c.keys(p, set) {
+		raw := set[key]
 		switch key {
 		case "scene.present":
 			var ids []string
@@ -467,37 +470,11 @@ func (v *Variable) contradictoryBounds() bool {
 // Format 8.5 checks authored values against the declaration. Values
 // recorded by a session survive changes to that declaration (Format 8.6).
 func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]int, raw jsontext.Value) {
-	if c.full || !v.hasType() {
+	if v.Per != "*" {
+		c.authoredKey(p, v, values, raw)
 		return
 	}
-	// Impossible bounds or missing choices still leave the type known.
-	checkRange := !v.contradictoryBounds() && (v.Type != "enum" || len(values) > 0)
-	checkValue := func(q jsontext.Pointer, val jsontext.Value) {
-		// The schema checks set items and uniqueness. Only membership
-		// in the variable's list of choices depends on the declaration.
-		if v.Type == "set" && val.Kind() == '[' {
-			if len(values) == 0 {
-				return
-			}
-			var items []string
-			_ = json.Unmarshal(val, &items, lenient)
-			for i, item := range items {
-				if _, listed := values[item]; !listed {
-					c.report(CodeInvalidValue, ptr(q, i))
-				}
-			}
-			return
-		}
-		var x any
-		_ = json.Unmarshal(val, &x)
-		if _, ok := keyValue(v, values, x, checkRange); !ok {
-			c.report(CodeInvalidValue, q)
-		} else if v.Type == "character" {
-			c.character(x.(string), q)
-		}
-	}
-	if v.Per != "*" {
-		checkValue(p, raw)
+	if c.full || !v.hasType() {
 		return
 	}
 	var members map[string]jsontext.Value
@@ -505,8 +482,42 @@ func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]in
 		c.report(CodeInvalidValue, p)
 		return
 	}
-	for k := range c.keys(members) {
-		checkValue(ptr(p, k), members[k])
+	for k, q := range c.keys(p, members) {
+		c.authoredKey(q, v, values, members[k])
+	}
+}
+
+func (c *checker) authoredKey(p jsontext.Pointer, v *Variable, values map[string]int, val jsontext.Value) {
+	if c.full || !v.hasType() {
+		return
+	}
+	if val.Kind() == '{' {
+		c.report(CodeInvalidValue, p)
+		return
+	}
+	// The schema checks set items and uniqueness. Only membership
+	// in the variable's list of choices depends on the declaration.
+	if v.Type == "set" && val.Kind() == '[' {
+		if len(values) == 0 {
+			return
+		}
+		var items []string
+		_ = json.Unmarshal(val, &items, lenient)
+		for i, item := range items {
+			if _, listed := values[item]; !listed {
+				c.report(CodeInvalidValue, ptr(p, i))
+			}
+		}
+		return
+	}
+	var x any
+	_ = json.Unmarshal(val, &x)
+	// Impossible bounds or missing choices still leave the type known.
+	checkRange := !v.contradictoryBounds() && (v.Type != "enum" || len(values) > 0)
+	if _, ok := keyValue(v, values, x, checkRange); !ok {
+		c.report(CodeInvalidValue, p)
+	} else if v.Type == "character" {
+		c.character(x.(string), p)
 	}
 }
 

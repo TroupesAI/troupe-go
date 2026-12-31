@@ -1,5 +1,5 @@
 {
-  "description": "Macros are checked in header characters. A session entry has no own and still requires a valid condition (Format 8.2, 9, 10.2, 15.3).",
+  "description": "Macros are checked in header characters. Session entries have no own and must use valid owner IDs even without a story (Format 2.3, 2.4, 8.2, 9, 10.2, 15.3).",
   "session": {
     "header": {
       "kind": "session",
@@ -34,6 +34,12 @@
             "when": "state.x &&",
             "text": "Incomplete.",
             "knownBy": "everyone"
+          },
+          {
+            "id": "owner",
+            "when": "characters.narrator.mood == 'calm'",
+            "text": "Calm.",
+            "knownBy": "everyone"
           }
         ]
       }
@@ -59,6 +65,10 @@
           {
             "code": "CONDITION_ERROR",
             "at": "message:1/entries/1/when"
+          },
+          {
+            "code": "CONDITION_ERROR",
+            "at": "message:1/entries/2/when"
           }
         ]
       }

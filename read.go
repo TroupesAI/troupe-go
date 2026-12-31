@@ -257,7 +257,7 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 		return false
 	}
 	if !rd.full {
-		validation{rd.newer, &rd.checker}.walk(k.schema(), tree, nil)
+		validation{rd.newer, &rd.checker, &sc}.walk(k.schema(), tree, nil)
 	}
 	if rd.full && line > 0 { // a story is returned whatever its failures
 		return true

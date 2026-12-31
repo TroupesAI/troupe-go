@@ -1,5 +1,5 @@
 {
-  "description": "Head and parent references must resolve within a session. A message cannot point forward and header locations cannot form a cycle (Format 11, 11.1, 15.3).",
+  "description": "A session checks the IDs in state keys and drops even without a story. Head and parent references must resolve, parents come first and header locations cannot form a cycle (Format 2.3, 2.4, 8.5, 11.1, 11.6, 15.3).",
   "session": {
     "header": {
       "kind": "session",
@@ -14,8 +14,18 @@
         "set": {
           "scene.location": "",
           "scene.present": [],
-          "scene.players": []
-        }
+          "scene.players": [],
+          "state.true": 1,
+          "characters.player.hp": 1,
+          "worlds.you.tide": 1,
+          "state.trust.narrator": 1
+        },
+        "drop": [
+          "characters/narrator/if",
+          "characters/everyone/note",
+          "scenarios/you/note",
+          "session/if"
+        ]
       },
       {
         "id": "2",
@@ -54,12 +64,45 @@
       "type": "check",
       "expect": {
         "codes": [
+          "SCHEMA",
           "UNKNOWN_REFERENCE"
         ],
         "includes": [
           {
             "code": "UNKNOWN_REFERENCE",
             "at": "header/head"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/state.true"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/characters.player.hp"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/worlds.you.tide"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/set/state.trust.narrator"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/drop/0"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/drop/1"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/drop/2"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/drop/3"
           },
           {
             "code": "UNKNOWN_REFERENCE",

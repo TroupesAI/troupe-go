@@ -1,5 +1,5 @@
 {
-  "description": "An opening writes cast variables one key at a time and inventories as a whole (Format 8.3, 8.5, 15.3). An invalid state key is UNKNOWN_REFERENCE regardless of value.",
+  "description": "An opening must name a declared variable and supply a character or seat ID only for a cast variable. A reserved word fails the schema before lookup (Format 2.3, 8.3, 8.5, 15.3).",
   "story": {
     "kind": "story",
     "characters": [
@@ -57,7 +57,9 @@
               "characters.w.tide": 1,
               "worlds.ann.nerve": 1,
               "worlds.w.missing": 1,
-              "state.other": 1
+              "state.other": 1,
+              "state.if": 1,
+              "characters.you.nerve": 1
             }
           }
         ]
@@ -79,6 +81,7 @@
       "type": "check",
       "expect": {
         "codes": [
+          "SCHEMA",
           "UNKNOWN_REFERENCE"
         ],
         "includes": [
@@ -113,6 +116,14 @@
           {
             "code": "UNKNOWN_REFERENCE",
             "at": "/scenarios/0/openings/0/set/state.other"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/set/state.if"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/set/characters.you.nerve"
           }
         ]
       }

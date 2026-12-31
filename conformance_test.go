@@ -58,6 +58,7 @@ type test struct {
 	Opening   string                    `json:"opening"`
 	Players   []string                  `json:"players"`
 	Set       map[string]jsontext.Value `json:"set"`
+	Changes   map[string]jsontext.Value `json:"changes"`
 	Character string                    `json:"character"`
 	Field     string                    `json:"field"`
 	Reader    string                    `json:"reader"`
@@ -323,7 +324,7 @@ func run(t *testing.T, c *testCase, tc test, draws *fixtureDraws) {
 			got = append(refs, session...)
 		}
 	case "root":
-		root, err := play.Root(tc.Opening, tc.Players, tc.Set, nil, draws.random)
+		root, err := play.Root(tc.Opening, tc.Players, tc.Set, tc.Changes, draws.random)
 		if err != nil {
 			if !reflect.DeepEqual(root, troupe.Message{}) {
 				t.Fatal("failed root returned a partial message")

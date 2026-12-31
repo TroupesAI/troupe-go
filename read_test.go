@@ -225,7 +225,12 @@ func TestReadIndependentFailures(t *testing.T) {
 	if _, ds, err := troupe.ReadStory(strings.NewReader(valid)); err != nil || len(ds) > 0 {
 		t.Fatal(err, ds)
 	}
-	for field, broken := range map[string]string{"initial": doc, "type": strings.ReplaceAll(valid, `"int"`, `"integer"`)} {
+	for field, broken := range map[string]string{
+		"initial":          doc,
+		"type":             strings.ReplaceAll(valid, `"int"`, `"integer"`),
+		"initialFor/if":    strings.ReplaceAll(doc, `"initial":1.5`, `"per":"cast","initialFor":{"if":false}`),
+		"initial/bad\nkey": strings.ReplaceAll(doc, `"initial":1.5`, `"per":"*","initial":{"bad\nkey":false}`),
+	} {
 		st, ds, err := troupe.ReadStory(strings.NewReader(broken))
 		if err != nil || st == nil || len(ds) != len(vars) || incomplete(ds) {
 			t.Fatalf("%s: %d diagnostics, incomplete %v, %v", field, len(ds), incomplete(ds), err)
@@ -237,7 +242,7 @@ func TestReadIndependentFailures(t *testing.T) {
 		}
 	}
 
-	// A bad cast key and its bad value share a pointer.
+	// A legal but unknown cast ID and its bad value share a pointer.
 	_, ds, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","scenarios":[{"id":"s","variables":[
 		{"id":"a","type":"int","description":"x","min":2,"max":1,"per":"cast","initialFor":{"ghost":false,"you":1}},
 		{"id":"b","type":"enum","description":"x","initial":false}]}]}`))
@@ -251,9 +256,27 @@ func TestReadIndependentFailures(t *testing.T) {
 		t.Error(err, ds)
 	}
 
+	_, ds, err = troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","scenarios":[{"id":"s","variables":[
+		{"id":"a","type":"set","description":"x","per":"*","values":["ok"],"initialFor":{"you":{"bad\nkey":["no"]}}}]}]}`))
+	if err != nil || !slices.Equal(locations(ds), []string{
+		"SCHEMA /scenarios/0/variables/0/initialFor/you",
+		"SCHEMA /scenarios/0/variables/0/per",
+	}) {
+		t.Error(err, ds)
+	}
+
 	_, ds, err = troupe.ReadSession(strings.NewReader(`{"troupe":"0.16","kind":"session","id":"x","scenario":"s"}
 {"id":"r","from":"system","set":{"scene.location":"","scene.present":[],"scene.players":[],"state.a":["a","a",""]}}`))
 	if err != nil || !slices.Equal(locations(ds), []string{"SCHEMA message:r/set/state.a", "SCHEMA message:r/set/state.a/2"}) {
+		t.Error(err, ds)
+	}
+
+	_, ds, err = troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","scenarios":[{"id":"s",
+		"openings":[{"id":"o","set":{"characters.you.x":{"bag":[` + strings.Repeat("0,", 256) + `0]},"state.missing":1}}]}]}`))
+	if err != nil || !slices.Equal(locations(ds), []string{
+		"SCHEMA /scenarios/0/openings/0/set/characters.you.x",
+		"UNKNOWN_REFERENCE /scenarios/0/openings/0/set/state.missing",
+	}) {
 		t.Error(err, ds)
 	}
 }

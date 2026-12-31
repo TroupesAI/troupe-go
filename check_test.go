@@ -31,6 +31,22 @@ func TestHeaderCharacterValue(t *testing.T) {
 	}
 }
 
+func TestSessionConditionOwners(t *testing.T) {
+	_, ds, err := troupe.ReadSession(strings.NewReader(`{"troupe":"0.16","kind":"session","id":"s","scenario":"s"}
+{"id":"r","from":"system","set":{"scene.location":"","scene.present":[],"scene.players":[]},"entries":[` +
+		`{"id":"a","text":"x","knownBy":"everyone","when":"worlds.you.tide > 0"},` +
+		`{"id":"b","text":"x","knownBy":"everyone","when":"worlds.player.fog"},` +
+		`{"id":"c","text":"x","knownBy":"everyone","when":"characters.everyone.likes"},` +
+		`{"id":"d","text":"x","knownBy":"everyone","when":"characters.you.likes && characters.gone.mood == 'calm'"}]}`))
+	if err != nil || !slices.Equal(locations(ds), []string{
+		"CONDITION_ERROR message:r/entries/0/when",
+		"CONDITION_ERROR message:r/entries/1/when",
+		"CONDITION_ERROR message:r/entries/2/when",
+	}) {
+		t.Error(err, ds)
+	}
+}
+
 func TestCheckChanges(t *testing.T) {
 	st, ds, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story",
 		"characters":[{"id":"a","name":"Ann","description":"d"}],
