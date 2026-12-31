@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -66,12 +67,17 @@ func packageReader(version, file string, files []string) reader {
 	return rd
 }
 
+// maxFailures is how many failures a report on a document holds. Past it, a
+// session's later lines are checked only for readability (Format 15.3).
+const maxFailures = 1000
+
 type reader struct {
 	checker
 	version string
 	file    string
 	files   map[string]bool
 	newer   bool
+	full    bool // past maxFailures
 	entries int
 }
 
@@ -166,7 +172,9 @@ func (rd *reader) session(r io.Reader) (*Session, error) {
 		rd.diags = []Diagnostic{{Code: CodeUnreadable, Line: line + 1}}
 		return nil, nil
 	}
-	rd.checkHead()
+	if !rd.full {
+		rd.checkHead()
+	}
 	if len(rd.diags) > 0 {
 		return nil, nil
 	}
@@ -215,6 +223,9 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 	at := Diagnostic{Line: line}
 	unreadable := false
 	report := func(code Code, p jsontext.Pointer) {
+		if rd.full && code != CodeUnreadable {
+			return
+		}
 		d := at
 		d.Code, d.Pointer = code, string(p)
 		rd.diags = append(rd.diags, d)
@@ -253,6 +264,9 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 	if unreadable {
 		return false
 	}
+	if rd.full {
+		return true
+	}
 	validate(k.schema(), tree, rd.newer, report)
 	if sc.trimmed {
 		data, _ = json.Marshal(tree)
@@ -265,6 +279,11 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 		rd.header(v)
 	case *Message:
 		rd.message(line, v)
+	}
+	// A mistake can fail several keywords at one place. Count it once.
+	if len(rd.diags) > maxFailures {
+		rd.diags = sortDiagnostics(rd.diags)
+		rd.full = len(rd.diags) > maxFailures
 	}
 	return true
 }
@@ -282,5 +301,10 @@ func (rd *reader) diagnostics() []Diagnostic {
 	for i := range rd.diags {
 		rd.diags[i].File = rd.file
 	}
-	return sortDiagnostics(rd.diags)
+	ds := sortDiagnostics(rd.diags)
+	if len(ds) > maxFailures {
+		ds = slices.Clone(ds[:maxFailures])
+		ds[maxFailures-1].Incomplete = true
+	}
+	return ds
 }

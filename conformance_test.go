@@ -118,6 +118,7 @@ type checkExpect struct {
 	Package   string              `json:"package"`
 	Documents map[string][]string `json:"documents"`
 	Rewrite   bool                `json:"rewrite"`
+	Failures  int                 `json:"failures"`
 }
 
 func decodeFixture(t *testing.T, raw jsontext.Value, v any) {
@@ -325,8 +326,22 @@ func compareDiagnostics(t *testing.T, diags []troupe.Diagnostic, want checkExpec
 	if err := compareCodes(diags, want.Codes); err != nil {
 		t.Error(err)
 	}
+	if n := distinct(diags); !incomplete(diags) && n < want.Failures {
+		t.Errorf("%d failures, want %d", n, want.Failures)
+	}
+	// Only the incomplete document may lack listed failures (section 3.4).
+	documents := map[bool][]troupe.Diagnostic{} // the session's under true
+	for _, d := range diags {
+		documents[d.Line > 0] = append(documents[d.Line > 0], d)
+	}
+	for _, ds := range documents {
+		if n := distinct(ds); incomplete(ds) && n < 1000 {
+			t.Errorf("incomplete after %d failures", n)
+		}
+	}
 	for _, w := range want.Includes {
-		if !slices.ContainsFunc(diags, func(d troupe.Diagnostic) bool { return string(d.Code) == w.Code && d.Location() == w.At }) {
+		ds := documents[!strings.HasPrefix(w.At, "/")]
+		if !incomplete(ds) && !slices.ContainsFunc(ds, func(d troupe.Diagnostic) bool { return string(d.Code) == w.Code && d.Location() == w.At }) {
 			t.Errorf("no %s at %s in %v", w.Code, w.At, diags)
 		}
 	}
@@ -697,8 +712,23 @@ func withVersion(doc jsontext.Value) ([]byte, error) {
 	return json.Marshal(members)
 }
 
-// Section 3.4 permits secondary diagnostics except for unreadable input
-// and version failures, for which Format 15.3 requires a single code.
+func incomplete(diags []troupe.Diagnostic) bool {
+	return slices.ContainsFunc(diags, func(d troupe.Diagnostic) bool { return d.Incomplete })
+}
+
+// distinct counts pairs of a code and a location (section 3.6).
+func distinct(diags []troupe.Diagnostic) int {
+	seen := map[troupe.Diagnostic]bool{}
+	for _, d := range diags {
+		d.Incomplete = false
+		seen[d] = true
+	}
+	return len(seen)
+}
+
+// Section 3.4 permits secondary diagnostics, and an incomplete report to lack
+// codes, except for unreadable input and version failures, for which Format
+// 15.3 requires a single code.
 func compareCodes(diags []troupe.Diagnostic, want []string) error {
 	got := map[string]bool{}
 	for _, d := range diags {
@@ -708,7 +738,8 @@ func compareCodes(diags []troupe.Diagnostic, want []string) error {
 		return fmt.Errorf("want no diagnostics, got %v", diags)
 	}
 	for _, code := range want {
-		if !got[code] || len(want) == 1 && (code == "UNREADABLE" || strings.HasPrefix(code, "UNSUPPORTED")) && len(got) != 1 {
+		single := code == "UNREADABLE" || strings.HasPrefix(code, "UNSUPPORTED")
+		if !got[code] && (single || !incomplete(diags)) || len(want) == 1 && single && len(got) != 1 {
 			return fmt.Errorf("want %v, got %v", want, diags)
 		}
 	}

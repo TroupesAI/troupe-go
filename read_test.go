@@ -199,6 +199,21 @@ func TestReadLimits(t *testing.T) {
 	}
 }
 
+// Each {} breaks several keywords at one place, which is one failure, so a
+// report stops only once it holds 1,000 lines of them (Format 15.3).
+func TestReadFailureLimit(t *testing.T) {
+	for lines, incomplete := range map[int]bool{1_000: false, 1_001: true} {
+		in := `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}` + strings.Repeat("\n{}", lines)
+		_, ds, err := troupe.ReadSession(strings.NewReader(in))
+		if err != nil || len(ds) != 1_000 {
+			t.Fatalf("%d lines: %d diagnostics, %v", lines, len(ds), err)
+		}
+		if last := ds[999]; last.Line != 1_001 || last.Incomplete != incomplete || ds[998].Incomplete {
+			t.Errorf("%d lines: last diagnostic %+v, want incomplete %v", lines, last, incomplete)
+		}
+	}
+}
+
 // The conformance fixtures cannot exercise sizes beyond their own file limit.
 func TestReadFileLimits(t *testing.T) {
 	tests := []struct {

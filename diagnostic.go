@@ -49,6 +49,9 @@ type Diagnostic struct {
 	// Pointer is a JSON Pointer within the document, or for CheckChanges
 	// within the message.
 	Pointer string
+	// Incomplete marks the last diagnostic of a document with more than
+	// 1,000 failures. The rest aren't reported (Format 15.3).
+	Incomplete bool
 }
 
 // Location gives where the diagnostic is in the conformance suite's form,

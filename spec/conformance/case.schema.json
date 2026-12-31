@@ -373,6 +373,10 @@
                         "session"
                       ]
                     },
+                    "failures": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
                     "documents": {
                       "type": "object",
                       "propertyNames": {

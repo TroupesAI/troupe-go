@@ -50,9 +50,10 @@
     {
       "type": "parse",
       "name": "an unsupported story and an unreadable session",
+      "note": "The version follows a numeric name and 1,000 numeric authors. The session ends with an unfinished object after 1,001 lines of 0.",
       "level": "session",
       "kind": "package",
-      "base64": "UEsDBBQAAAAIAAAAIQAT+wWFIAAAACAAAAAKAAAAc3RvcnkuanNvbqtWKinKLy1IVbJSMtAzNFfSUcrOzEsB8opL8osqlWoBUEsDBBQAAAAIAAAAIQBOVtokOQAAAD8AAAANAAAAc2Vzc2lvbi5qc29ubKtWKinKLy1IVbJSMtAzNFPSUcrOzEsB8opTi4sz8/OAApkgbnJGYgmQXZycmpdYlJkPUqBUy1UNAFBLAQIUAxQAAAAIAAAAIQAT+wWFIAAAACAAAAAKAAAAAAAAAAAAAACAgQAAAABzdG9yeS5qc29uUEsBAhQDFAAAAAgAAAAhAE5W2iQ5AAAAPwAAAA0AAAAAAAAAAAAAAICBSAAAAHNlc3Npb24uanNvbmxQSwUGAAAAAAIAAgBzAAAArAAAAAAA",
+      "base64": "UEsDBBQAAAAIAAAAIQBaJ7z7RwAAAAUIAAAKAAAAc3RvcnkuanNvbqtWys7MS1GyUiouyS+qVNJRykvMTVWyMtBRSiwtycgvKlayijbQGYWjcBSOwlE4CkfhEIexOkolRfmlBcBqXslAz9BcqRYAUEsDBBQAAAAIAAAAIQDabAruRwAAABEIAAANAAAAc2Vzc2lvbi5qc29ubKtWKinKLy1IVbJSMtAzNFPSUcrOzEsB8opTi4sz8/OAApkgbnJGYgmQXZycmpdYlJkPUqBUy2UwCkfhKByFo3AUjsJhAKsBUEsBAhQDFAAAAAgAAAAhAFonvPtHAAAABQgAAAoAAAAAAAAAAAAAAKSBAAAAAHN0b3J5Lmpzb25QSwECFAMUAAAACAAAACEA2mwK7kcAAAARCAAADQAAAAAAAAAAAAAApIFvAAAAc2Vzc2lvbi5qc29ubFBLBQYAAAAAAgACAHMAAADhAAAAAAA=",
       "expect": {
         "codes": [
           "UNREADABLE",

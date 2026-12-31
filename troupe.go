@@ -1,10 +1,10 @@
 // Package troupe reads and checks Troupe stories, sessions and packages,
 // and computes what they mean.
 //
-// ReadStory, ReadSession and ReadPackage report diagnostics for every
-// independent failure. A story with diagnostics can still be edited with
-// Story.CheckID and Story.RenameID, but has no defined play. The typed
-// model leaves absent fields at their zero values and
+// ReadStory, ReadSession, ReadPackage and Package.ReadSession report each
+// independent failure, up to 1,000 in a document. A story with diagnostics
+// can still be edited with Story.CheckID and Story.RenameID, but has no
+// defined play. The typed model leaves absent fields at their zero values and
 // retains extension data and unknown fields as JSON (Format 13).
 //
 // NewPlay plays a session with or without its story. NewScenarioPlay

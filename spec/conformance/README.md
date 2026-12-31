@@ -96,6 +96,8 @@ Check the story and session independently. Assert schema `format`, including tim
 - An empty `expect.codes` requires valid input. Otherwise the sorted, distinct codes listed must be reported. Extra diagnostics are allowed except where Format 15.3 requires a single code.
 - `expect.includes` lists the primary failures under test as `{code, at}` pairs. Cases can group independent mistakes. Check each listed location without requiring secondary errors from the same mistake.
 
+For a report marked as possibly incomplete (Format 15.3), require at least 1,000 independent failures in that document. Only that document may lack listed codes or locations. Valid input, unreadable input and version failures always require complete reports.
+
 | Location | Form | Example |
 | --- | --- | --- |
 | In the story | JSON Pointer | `/scenarios/0/entries/1/when` |
@@ -126,6 +128,8 @@ Point to the offending value, including a forbidden property, reference or repea
 | `reader` | For compatibility tests only, the version to read and write as, using this draft's fields and rules. Otherwise use the spec version. |
 
 Read and check the input as in Format 15.3. Compare codes as in section 3.4. The `reader` fixtures exercise the rules from 1.0 without changing which files a draft reader accepts.
+
+When given, `expect.failures` counts independent failures in a single document. Require at least that many distinct code and location pairs for a complete report. Different lines count as different locations even without message IDs.
 
 For a package, classify it by its root documents and compare the result with `expect.package` when given. A story reader stops there for a session package. Otherwise check the archive, each document separately, the media paths and any explicit story IDs (Format 12.3, 15.3). Compare `expect.codes` with the union of codes. Where given, `expect.documents` also checks the codes for each named document.
 

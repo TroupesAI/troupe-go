@@ -70,10 +70,10 @@
     },
     {
       "type": "parse",
-      "name": "a missing audio file",
+      "name": "a missing audio file after 1,001 lines that fail the schema",
       "level": "session",
       "kind": "package",
-      "base64": "UEsDBBQAAAAIAAAAIQDW3wOwigAAAMgAAAANAAAAc2Vzc2lvbi5qc29ubD2OsQ7CMAxEdz7DcxXBwpBfQR1CakREGlexC6qi/Dt2i9j87s5nN5BK64Lg4ewuVxjglcqkxMicqKiQDOMziM4csYSayALQT+0wZ3UelWZTNxY0ZhTwbV9AlykGsTYPvxJ0S0XGoqHb+Jdy2LCySX2ASEWOQAPZ9hfDOultjdeodMec3Se8oY/9C1BLAQIUAxQAAAAIAAAAIQDW3wOwigAAAMgAAAANAAAAAAAAAAAAAACAgQAAAABzZXNzaW9uLmpzb25sUEsFBgAAAAABAAEAOwAAALUAAAAAAA==",
+      "base64": "UEsDBBQAAAAIAAAAIQAaekjWnAAAAJoIAAANAAAAc2Vzc2lvbi5qc29ubO2WMQ7CMAxFd47huYrKwtCroA4hNSIiTarYBVVR7o7TIg6BrLf4f/3drwDntC4IA/TmfIEOnj5OkgiJfIpS+Bbdw7Lc5DDa7FMbQD31iqIoiqL8AeV497P8+ntOc/vzGzG2TMgwlF0B0ITkLDc/GOCrBWiWjIRRRtfxVwW7YaZW1Q5cinwMCvC2S4ddJ7EJmWcn6YYhmLd9QR3rB1BLAQIUAxQAAAAIAAAAIQAaekjWnAAAAJoIAAANAAAAAAAAAAAAAACkgQAAAABzZXNzaW9uLmpzb25sUEsFBgAAAAABAAEAOwAAAMcAAAAAAA==",
       "expect": {
         "codes": [
           "UNREADABLE"
