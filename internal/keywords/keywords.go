@@ -11,24 +11,88 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Keyword is a keyword folded for matching against folded text.
-type Keyword struct {
+// Matcher shares results between keywords and hit() for one evaluation
+// of the folded parts. Separate evaluations can run concurrently.
+func Matcher(parts []string) func(string) bool {
+	cache := map[string]bool{}
+	var filter *trigrams
+	var scanned int
+	return func(keyword string) bool {
+		if found, ok := cache[keyword]; ok {
+			return found
+		}
+		k := compile(keyword)
+		// Small chats and a handful of searches cost less to scan directly.
+		if filter == nil && scanned >= 1<<20 && len(cache) >= 4 && len(k.text) >= 3 {
+			filter = index(parts)
+		}
+		mask := filter.candidates(k.text)
+		found := false
+		if mask != 0 {
+			for i, text := range parts {
+				if mask&(1<<(i%64)) == 0 {
+					continue
+				}
+				if k.match(text) {
+					found = true
+					break
+				}
+				scanned += len(text)
+			}
+		}
+		if len(cache) == 8192 {
+			clear(cache)
+		}
+		cache[keyword] = found
+		return found
+	}
+}
+
+// Every three-byte span of a match occurs in the same folded part.
+// Hash collisions and parts sharing a bit only cause extra exact scans.
+type trigrams [1 << 16]uint64
+
+func hash(s string) uint32 {
+	x := uint32(s[0])<<16 | uint32(s[1])<<8 | uint32(s[2])
+	return (x * 0x9e3779b1) >> 16
+}
+
+func index(parts []string) *trigrams {
+	t := new(trigrams)
+	for i, text := range parts {
+		bit := uint64(1) << (i % 64)
+		for j := 0; j+3 <= len(text); j++ {
+			t[hash(text[j:])] |= bit
+		}
+	}
+	return t
+}
+
+func (t *trigrams) candidates(text string) uint64 {
+	if text == "" {
+		return 0
+	}
+	mask := ^uint64(0)
+	if t != nil {
+		for i := 0; i+3 <= len(text) && mask != 0; i++ {
+			mask &= t[hash(text[i:])]
+		}
+	}
+	return mask
+}
+
+type keyword struct {
 	text        string
 	left, right bool
 }
 
-// Compile removes one star from each end before folding.
-func Compile(s string) Keyword {
+func compile(s string) keyword {
 	s, l := strings.CutPrefix(s, "*")
 	s, r := strings.CutSuffix(s, "*")
-	return Keyword{Fold(s), l, r}
+	return keyword{Fold(s), l, r}
 }
 
-// Match reports whether a contiguous span of folded text matches k.
-func (k Keyword) Match(text string) bool {
-	if k.text == "" {
-		return false
-	}
+func (k keyword) match(text string) bool {
 	for i := 0; ; {
 		j := strings.Index(text[i:], k.text)
 		if j < 0 {

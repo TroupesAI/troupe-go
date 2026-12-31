@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"iter"
 	"slices"
+
+	"github.com/TroupesAI/troupe-go/internal/keywords"
 )
 
 // ActiveEntry is an entry active for a reply, or one retrieval can activate.
@@ -74,7 +76,7 @@ func (p *Point) Applicable() iter.Seq2[string, Entry] {
 func (p *Point) Active(retrieved []string, draws Draws) []ActiveEntry {
 	wanted := index(retrieved)
 	var out []ActiveEntry
-	hit := p.matcher()
+	hit := keywords.Matcher(p.scanned)
 	for a := range p.candidates(hit) {
 		e := a.Entry
 		ref := a.Ref()
@@ -101,7 +103,7 @@ func (p *Point) Active(retrieved []string, draws Draws) []ActiveEntry {
 // haven't already triggered. Active checks chance once retrieved.
 func (p *Point) Retrievable() []ActiveEntry {
 	var out []ActiveEntry
-	hit := p.matcher()
+	hit := keywords.Matcher(p.scanned)
 	for a := range p.candidates(hit) {
 		if flag(a.Entry.Retrievable) && !slices.ContainsFunc(a.Entry.Keywords, hit) {
 			out = append(out, a)

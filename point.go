@@ -79,23 +79,6 @@ func (p *Point) State() State {
 	return State{p.play.scope, p.state}
 }
 
-// Share scans across keywords and hit() in one evaluation. Keep the
-// cache local so callers can evaluate the same point concurrently.
-func (p *Point) matcher() func(string) bool {
-	cache := map[string]bool{}
-	return func(keyword string) bool {
-		if found, ok := cache[keyword]; ok {
-			return found
-		}
-		found := slices.ContainsFunc(p.scanned, keywords.Compile(keyword).Match)
-		if len(cache) == 8192 {
-			clear(cache)
-		}
-		cache[keyword] = found
-		return found
-	}
-}
-
 var errCondition = errors.New("troupe: CONDITION_ERROR")
 
 // Eval evaluates an entry condition for its owner, the part of its
@@ -103,7 +86,7 @@ var errCondition = errors.New("troupe: CONDITION_ERROR")
 // error returns false and an error, including a variable lost after a
 // revision (Format 11.6). A runtime error returns false without an error.
 func (p *Point) Eval(expr, owner string) (bool, error) {
-	return p.eval(expr, owner, p.matcher())
+	return p.eval(expr, owner, keywords.Matcher(p.scanned))
 }
 
 func (p *Point) eval(expr, owner string, hit func(string) bool) (bool, error) {

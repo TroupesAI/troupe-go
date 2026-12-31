@@ -57,6 +57,36 @@ func TestActivePlacement(t *testing.T) {
 	}
 }
 
+// A long scan must still check the ends of a candidate and keep parts
+// separate, even when every three-byte span occurs (Format 7.2).
+func TestActiveLongScan(t *testing.T) {
+	var misses []string
+	for i := range 100 {
+		misses = append(misses, fmt.Sprintf("term%d", i))
+	}
+	entries := []troupe.Entry{
+		{ID: "absent", Keywords: misses},
+		{ID: "split", Keywords: []string{"stormlamp*"}},
+		{ID: "inside", When: "hit('lamp')"},
+		{ID: "folded", Keywords: []string{"café"}, When: "hit('lamp*') && hit('go')"},
+		{ID: "end", When: "hit('最後') && !hit('**')"},
+	}
+	play, err := troupe.NewPlay(&troupe.Story{Scenarios: []troupe.Scenario{{ID: "s", Entries: entries}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := make([]troupe.Part, 100)
+	for i := range parts {
+		parts[i].Text = strings.Repeat("The traveler looked out. ", 100)
+	}
+	parts[len(parts)-2].Text += "stormla mlamp storm"
+	parts[len(parts)-1].Text = "lamps " + parts[len(parts)-1].Text + "GO CAFE\u0301 最後"
+	p := play.PointAt(play.Initial(), []troupe.Message{{ID: "1", From: "player", Content: parts}}, "narrator")
+	if got := refs(p.Active(nil, nil)); !slices.Equal(got, []string{"scenarios/s/folded", "scenarios/s/end"}) {
+		t.Errorf("active %v", got)
+	}
+}
+
 func readPlay(t *testing.T, story string, session ...string) (*troupe.Play, *troupe.Session) {
 	t.Helper()
 	st, diags, err := troupe.ReadStory(strings.NewReader(story))
