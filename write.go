@@ -56,7 +56,7 @@ func writeSessionAs(w io.Writer, s *Session, files []string, version string) err
 			// (Format 2.2). Canonicalizing before validation could saturate
 			// a number outside the range of a double.
 			line := jsontext.Value(data)
-			if err := line.Format(jsontext.CanonicalizeRawFloats(true)); err != nil {
+			if err := line.Format(jsontext.CanonicalizeRawFloats(true), jsontext.AllowDuplicateNames(true)); err != nil {
 				return fmt.Errorf("troupe: cannot encode session line %d", i+2)
 			}
 			if size += len(line) + 1; size > maxSessionSize || len(line) > maxStorySize {

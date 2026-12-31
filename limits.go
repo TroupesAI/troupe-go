@@ -1,26 +1,24 @@
 package troupe
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
-	"iter"
 	"regexp"
-	"strconv"
+	"slices"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Format 14. The schemas enforce each field's limits separately.
 const (
-	maxStorySize      = 32 << 20 // also each line of a session
-	maxSessionSize    = 256 << 20
-	maxZipEntries     = 10_000
-	maxPackedSize     = 544 << 20
-	maxUnpackedSize   = 512 << 20
-	maxCondition      = 4000
-	maxText           = 100_000
-	maxPartText       = 200_000
-	maxEntries        = 10_000
-	maxVariables      = 1_000
-	maxLocations      = 1_000
-	maxSessionEntries = 100_000
+	maxStorySize    = 32 << 20 // also each line of a session
+	maxSessionSize  = 256 << 20
+	maxZipEntries   = 10_000
+	maxPackedSize   = 544 << 20
+	maxUnpackedSize = 512 << 20
+	maxCondition    = 4000
+	maxText         = 100_000
+	maxPartText     = 200_000
 )
 
 var packagePath = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`)
@@ -29,144 +27,122 @@ func isPackageFile(name string) bool {
 	return len(name) <= 255 && packagePath.MatchString(name)
 }
 
-// scan checks limits shared across owners and lines, and whether media
-// paths name package files (Format 12.2, 12.3, 14).
+// Bound lists before checking or decoding their items, even for editable
+// stories whose reports fill before the walk reaches them (Format 14, 15.3).
 type scan struct {
-	report                        func(Code, jsontext.Pointer)
-	files                         map[string]bool
+	*checker
+	doc                           raw
+	cuts                          []span
 	entries, variables, locations int
-	trimmed                       bool
 }
 
-func (s *scan) story(doc map[string]any) {
-	// Package rules take precedence even beyond a collection limit
-	// (Format 15.3). Check paths before shortening the lists.
-	s.media("", doc, "cover")
-	for p, sc := range each(doc, "", "scenarios") {
-		for op, o := range each(sc, p, "openings") {
-			s.partPaths(op, o)
+func (s *scan) lists(schema *jsonschema.Schema, obj raw, p jsontext.Pointer) {
+	if schema.Ref != nil {
+		schema = schema.Ref
+	}
+	if schema.If != nil && schema.Then != nil {
+		// Both part variants have the same knownBy list.
+		schema = schema.Then
+	}
+	// A shared limit cuts the same owner regardless of JSON member order.
+	var worlds, scenarios raw
+	for name, value := range obj.members {
+		if value.kind() != '[' {
+			continue
+		}
+		switch {
+		case p == "" && name == "worlds":
+			worlds = value
+		case p == "" && name == "scenarios":
+			scenarios = value
+		default:
+			s.field(schema, p, name, value)
 		}
 	}
-	s.lists("", doc, 1000, "tags", "authors", "warnings")
-	s.lists("", doc, 100, "scenarios")
-	s.header(doc)
-	for p, sc := range each(doc, "", "scenarios") {
-		s.owner(p, sc)
-		s.lists(p, sc, 100, "openings")
-		s.lists(p, sc, 1000, "cast", "worlds")
-		for op, o := range each(sc, p, "openings") {
-			s.content(op, o)
+	if worlds != nil {
+		s.field(schema, p, "worlds", worlds)
+	}
+	if scenarios != nil {
+		s.field(schema, p, "scenarios", scenarios)
+	}
+}
+
+func (s *scan) field(schema *jsonschema.Schema, p jsontext.Pointer, name string, value raw) {
+	field := schema.Properties[name]
+	if field == nil {
+		return
+	}
+	if field.Ref != nil {
+		field = field.Ref
+	}
+	if field.Items2020 == nil && name != "knownBy" {
+		return
+	}
+	var total *int
+	switch name {
+	case "entries":
+		total = &s.entries
+	case "variables":
+		total = &s.variables
+	case "locations":
+		total = &s.locations
+	}
+	limit := 1000
+	if field.MaxItems != nil {
+		limit = *field.MaxItems
+	}
+	if total != nil {
+		limit -= *total
+	}
+	q := p.AppendToken(name)
+	n := s.list(q, value, limit, field.Items2020)
+	if total != nil {
+		*total += n
+	}
+}
+
+func (s *scan) list(p jsontext.Pointer, list raw, limit int, items *jsonschema.Schema) int {
+	n, end := 0, 1
+	for i, item := range list.items {
+		if i == limit {
+			s.report(CodeSchema, p)
+			s.cut(list, end)
+			break
 		}
-	}
-}
-
-func (s *scan) header(doc map[string]any) {
-	for p, c := range each(doc, "", "characters") {
-		s.media(p, c, "avatar")
-		for ip, image := range each(c, p, "images") {
-			s.media(ip, image, "src")
-		}
-	}
-	for p, w := range each(doc, "", "worlds") {
-		for lp, l := range each(w, p, "locations") {
-			s.media(lp, l, "image")
-		}
-	}
-	s.lists("", doc, 256, "characters", "worlds")
-	for p, c := range each(doc, "", "characters") {
-		s.lists(p, c, 1000, "images", "aliases", "examples")
-		if examples, ok := c["examples"].([]any); ok {
-			for i, exchange := range examples {
-				if lines, _ := exchange.([]any); len(lines) > 1000 {
-					s.report(CodeSchema, ptr(p, "examples", i))
-					examples[i] = lines[:1000]
-					s.trimmed = true
-				}
-			}
-		}
-		for ip, image := range each(c, p, "images") {
-			s.lists(ip, image, 1000, "tags")
-		}
-		s.owner(p, c)
-	}
-	for p, w := range each(doc, "", "worlds") {
-		s.count(p, w, "locations", &s.locations, maxLocations)
-		s.owner(p, w)
-	}
-}
-
-func (s *scan) message(doc map[string]any) {
-	s.partPaths("", doc)
-	s.content("", doc)
-	s.lists("", doc, 1000, "drop")
-	s.entryLists("", doc, maxSessionEntries)
-}
-
-func (s *scan) owner(p jsontext.Pointer, o map[string]any) {
-	s.entryLists(p, o, maxEntries)
-	s.count(p, o, "variables", &s.variables, maxVariables)
-	for q, v := range each(o, p, "variables") {
-		s.lists(q, v, 1000, "values", "by")
-	}
-}
-
-func (s *scan) entryLists(p jsontext.Pointer, o map[string]any, limit int) {
-	s.count(p, o, "entries", &s.entries, limit)
-	for q, e := range each(o, p, "entries") {
-		s.lists(q, e, 1000, "keywords", "knownBy")
-	}
-}
-
-// The schema validator checks every item even past maxItems. Keep only
-// the bounded prefix for it and the remaining checks (Format 14).
-func (s *scan) lists(p jsontext.Pointer, o map[string]any, limit int, keys ...string) {
-	for _, k := range keys {
-		if values, _ := o[k].([]any); len(values) > limit {
-			s.report(CodeSchema, p.AppendToken(k))
-			o[k] = values[:limit]
-			s.trimmed = true
-		}
-	}
-}
-
-func (s *scan) count(p jsontext.Pointer, o map[string]any, key string, total *int, limit int) {
-	values, _ := o[key].([]any)
-	s.lists(p, o, max(limit-*total, 0), key)
-	*total += len(values)
-}
-
-func (s *scan) content(p jsontext.Pointer, o map[string]any) {
-	s.lists(p, o, 1000, "content")
-	for pp, part := range each(o, p, "content") {
-		s.lists(pp, part, 1000, "knownBy")
-	}
-}
-
-func (s *scan) partPaths(p jsontext.Pointer, o map[string]any) {
-	for pp, part := range each(o, p, "content") {
-		switch part["type"] {
-		case "image", "audio", "video":
-			s.media(pp, part, "src")
-		}
-	}
-}
-
-func (s *scan) media(p jsontext.Pointer, o map[string]any, key string) {
-	if path, _ := o[key].(string); isPackageFile(path) && !s.files[path] {
-		s.report(CodeUnreadable, p.AppendToken(key))
-	}
-}
-
-// each yields objects with the indices they have before decoding, even when
-// an item of the wrong type makes the whole list fail the schema.
-func each(o map[string]any, p jsontext.Pointer, key string) iter.Seq2[jsontext.Pointer, map[string]any] {
-	return func(yield func(jsontext.Pointer, map[string]any) bool) {
-		items, _ := o[key].([]any)
-		for i, item := range items {
-			obj, ok := item.(map[string]any)
-			if ok && !yield(p.AppendToken(key).AppendToken(strconv.Itoa(i)), obj) {
-				return
+		n++
+		end = list.end(item)
+		if items != nil {
+			switch {
+			case items.Items2020 != nil:
+				s.list(ptr(p, i), item, 1000, nil)
+			case item.kind() == '{' && (items.Ref != nil || items.Properties != nil):
+				s.lists(items, item, ptr(p, i))
 			}
 		}
 	}
+	return n
+}
+
+// Keep the closing bracket when dropping a suffix.
+func (s *scan) cut(value raw, end int) {
+	start := s.doc.start(value)
+	s.cuts = append(s.cuts, span{int64(start + end), int64(start + len(value) - 1), nil})
+}
+
+func (s *scan) trimmed() raw {
+	if len(s.cuts) == 0 {
+		return s.doc
+	}
+	slices.SortFunc(s.cuts, func(a, b span) int { return cmp.Compare(a.start, b.start) })
+	out := make(raw, 0, len(s.doc))
+	last := int64(0)
+	for _, cut := range s.cuts {
+		if cut.start >= last {
+			out = append(out, s.doc[last:cut.start]...)
+			last = cut.end
+		}
+	}
+	s.doc = append(out, s.doc[last:]...)
+	s.cuts = nil
+	return s.doc
 }

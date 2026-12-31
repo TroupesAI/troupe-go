@@ -79,7 +79,7 @@ func TestMarshalModel(t *testing.T) {
 }
 
 func TestMarshalStoryInvalidExtension(t *testing.T) {
-	for _, ext := range []string{`{"private":1e999}`, `{"x":"\uprivate"}`} {
+	for _, ext := range []string{`{"private":1e999}`, `{"private":1,"private":2}`, `{"x":"\uprivate"}`} {
 		st := troupe.Story{Ext: jsontext.Value(ext)}
 		if _, err := st.MarshalJSON(); err == nil || strings.Contains(err.Error(), "priv") {
 			t.Errorf("invalid extension: %v", err)

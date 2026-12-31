@@ -3,7 +3,6 @@ package troupe
 import (
 	"embed"
 	"encoding/json/jsontext"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -40,9 +39,9 @@ func (p base64Pattern) MatchString(s string) bool {
 }
 
 type schemaSet struct {
-	story, header, message             *jsonschema.Schema
-	stateValue, keyValue, characterIDs *jsonschema.Schema
-	media                              map[string]*jsonschema.Schema
+	story, header, message *jsonschema.Schema
+	stateValue             *jsonschema.Schema
+	media                  map[string]*jsonschema.Schema
 }
 
 // schemas compiles the embedded schemas on first use. Each is registered under
@@ -75,13 +74,11 @@ var schemas = sync.OnceValue(func() schemaSet {
 		}
 	}
 	set := schemaSet{
-		story:        c.MustCompile(ids["story"]),
-		header:       c.MustCompile(ids["session-header"]),
-		message:      c.MustCompile(ids["message"]),
-		stateValue:   c.MustCompile(ids["story"] + "#/$defs/stateValue"),
-		keyValue:     c.MustCompile(ids["story"] + "#/$defs/keyValue"),
-		characterIDs: c.MustCompile(ids["story"] + "#/$defs/characterIds"),
-		media:        map[string]*jsonschema.Schema{},
+		story:      c.MustCompile(ids["story"]),
+		header:     c.MustCompile(ids["session-header"]),
+		message:    c.MustCompile(ids["message"]),
+		stateValue: c.MustCompile(ids["story"] + "#/$defs/stateValue"),
+		media:      map[string]*jsonschema.Schema{},
 	}
 	for _, media := range []string{"image", "audio", "video"} {
 		set.media[media] = c.MustCompile(ids["story"] + "#/$defs/" + media)
@@ -95,8 +92,7 @@ var schemas = sync.OnceValue(func() schemaSet {
 // library judge each list or object without what it holds.
 type validation struct {
 	newer bool // the document is of a newer minor
-	*checker
-	scan *scan
+	*scan
 }
 
 func (v validation) fail(loc []string) bool {
@@ -105,11 +101,10 @@ func (v validation) fail(loc []string) bool {
 }
 
 // walk stops and returns false as soon as the report fills.
-func (v validation) walk(s *jsonschema.Schema, x any, loc []string) bool {
-	switch x.(type) {
-	case []any, map[string]any:
-	default:
-		return s.Validate(x) == nil || v.fail(loc)
+func (v validation) walk(s *jsonschema.Schema, x raw, loc []string) bool {
+	kind := x.kind()
+	if kind != '{' && kind != '[' {
+		return s.Validate(x.scalar()) == nil || v.fail(loc)
 	}
 	for _, all := range s.AllOf {
 		if !v.walk(all, x, loc) {
@@ -121,45 +116,117 @@ func (v validation) walk(s *jsonschema.Schema, x any, loc []string) bool {
 	}
 	if s.If != nil {
 		branch := s.Else
-		if s.If.Validate(x) == nil {
+		if matches(s.If, x) {
 			branch = s.Then
 		}
 		if branch != nil && !v.walk(branch, x, loc) {
 			return false
 		}
 	}
-	switch x := x.(type) {
-	case []any:
-		if s.Items2020 == nil {
-			break
-		}
-		for i, item := range x {
-			if !v.walk(s.Items2020, item, append(loc, strconv.Itoa(i))) {
-				return false
-			}
-		}
-	case map[string]any:
-		// Sorting takes time, and many schemas say nothing about members.
-		if s.Properties == nil && s.PropertyNames == nil && s.AdditionalProperties == nil && s.DependentSchemas == nil {
-			break
-		}
-		for _, name := range slices.Sorted(maps.Keys(x)) {
-			if !v.member(s, x, name, loc) {
-				return false
-			}
-		}
+	var shape any
+	var ok bool
+	if kind == '[' {
+		shape, ok = v.array(s, x, loc)
+	} else {
+		shape, ok = v.object(s, x, loc)
+	}
+	if !ok {
+		return false
 	}
 	// An opening restricts names alongside $ref. Reject them before the
 	// referenced schema descends into their values (Format 15.3).
 	if s.Ref != nil && !v.walk(s.Ref, x, loc) {
 		return false
 	}
-	// Judge an object once member has removed what a newer minor adds, since
-	// one such as a story reference can then be empty (Format 13).
-	return alone(s).Validate(x) == nil || v.fail(loc)
+	return alone(s).Validate(shape) == nil || v.fail(loc)
 }
 
-func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string, loc []string) bool {
+func (v validation) array(s *jsonschema.Schema, x raw, loc []string) ([]any, bool) {
+	var items []any
+	if s.Items2020 != nil {
+		end := 1
+		for i, item := range x.items {
+			if s.MaxItems != nil && i == *s.MaxItems {
+				v.cut(x, end)
+				if !v.fail(loc) {
+					return nil, false
+				}
+				break
+			}
+			end = x.end(item)
+			if !v.walk(s.Items2020, item, append(loc, strconv.Itoa(i))) {
+				return nil, false
+			}
+			if s.UniqueItems {
+				items = append(items, comparableItem(item))
+			} else {
+				items = append(items, nil)
+			}
+		}
+	}
+	return items, true
+}
+
+func (v validation) object(s *jsonschema.Schema, x raw, loc []string) (map[string]any, bool) {
+	obj := map[string]any{}
+	if s.Properties != nil || s.PropertyNames != nil || s.AdditionalProperties != nil || s.DependentSchemas != nil ||
+		len(s.Required) > 0 || s.Not != nil {
+		for name, child := range x.members {
+			if s.AdditionalProperties == false && s.Properties[name] == nil {
+				// A field of another part variant is still known (Format 13).
+				variant := strings.Contains(s.Location, "/$defs/part/") && (name == "text" || name == "src" || name == "alt")
+				if v.newer && !variant {
+					continue
+				}
+				if !v.fail(append(loc, name)) {
+					return nil, false
+				}
+			}
+			// Only presence and size matter to the object's own assertions.
+			// A map such as labels can hold millions of names.
+			if testsPresence(s, name) ||
+				s.MinProperties != nil && len(obj) < *s.MinProperties || s.MaxProperties != nil {
+				obj[name] = nil
+			}
+			if !v.member(s, x, name, child, loc) {
+				return nil, false
+			}
+		}
+	}
+	return obj, true
+}
+
+func testsPresence(s *jsonschema.Schema, name string) bool {
+	return slices.Contains(s.Required, name) || s.Not != nil && slices.Contains(s.Not.Required, name)
+}
+
+// matches evaluates an if or a non-recursive anyOf branch. They inspect
+// only the presence of named fields and their scalar values.
+func matches(s *jsonschema.Schema, x raw) bool {
+	if x.kind() == '[' {
+		return s.Validate([]any{}) == nil
+	}
+	obj := map[string]any{}
+	for name, child := range x.members {
+		if s.Properties[name] != nil || testsPresence(s, name) {
+			obj[name] = child.scalar()
+		}
+	}
+	return s.Validate(obj) == nil
+}
+
+// All unique lists hold scalars. Compare malformed collection items too,
+// without unpacking a tree for them or conflating them with JSON strings.
+func comparableItem(item raw) any {
+	if k := item.kind(); k == '{' || k == '[' {
+		value := jsontext.Value(item).Clone()
+		_ = value.Canonicalize(jsontext.AllowDuplicateNames(true))
+		return []any{string(value)}
+	}
+	return item.scalar()
+}
+
+func (v validation) member(s *jsonschema.Schema, obj raw, name string, child raw, loc []string) bool {
 	if dependent := s.DependentSchemas[name]; dependent != nil && !v.walk(dependent, obj, loc) {
 		return false
 	}
@@ -173,16 +240,6 @@ func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string
 		}
 	}
 	property := s.Properties[name]
-	if property == nil && s.AdditionalProperties == false {
-		// For a newer minor, ignore only fields unknown to the reader. A field
-		// of another part variant is still known (Format 13).
-		variant := strings.Contains(s.Location, "/$defs/part/") && (name == "text" || name == "src" || name == "alt")
-		if !v.newer || variant {
-			return v.fail(append(loc, name))
-		}
-		delete(obj, name)
-		return true
-	}
 	if property == nil {
 		property, _ = s.AdditionalProperties.(*jsonschema.Schema)
 	}
@@ -191,30 +248,23 @@ func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string
 	}
 	// Bound state collections only after their names pass. Even a limit
 	// failure below a bad name would repeat it in a child pointer.
-	switch x := obj[name].(type) {
-	case []any:
-		defs := schemas()
-		switch property.Ref {
-		case defs.stateValue, defs.keyValue:
-			v.scan.lists(pointer(loc), obj, maxSetMembers, name)
-		case defs.characterIDs:
-			v.scan.lists(pointer(loc), obj, 1000, name)
-		}
-	case map[string]any:
-		if len(x) > maxSetMembers && property.Ref == schemas().stateValue {
-			clear(x)
-			v.scan.trimmed = true
-			return v.fail(append(loc, name))
+	if child.kind() == '{' && property.Ref == schemas().stateValue {
+		count := 0
+		for range child.members {
+			if count++; count > maxSetMembers {
+				v.cut(child, 1)
+				return v.fail(append(loc, name))
+			}
 		}
 	}
-	return !v.full && v.walk(property, obj[name], append(loc, name))
+	return v.walk(property, child, append(loc, name))
 }
 
-func (v validation) anyOf(s *jsonschema.Schema, x any, loc []string) bool {
+func (v validation) anyOf(s *jsonschema.Schema, x raw, loc []string) bool {
 	// Only one branch can accept a collection in stateValue, keyValue
 	// and knownBy. Walk it directly so both the collection and its items
 	// can fail, and the report bounds the work even in nested inventories.
-	_, list := x.([]any)
+	list := x.kind() == '['
 	for _, branch := range s.AnyOf {
 		if list && (branch.Items2020 != nil || branch.Ref != nil && len(branch.Ref.AnyOf) > 0) ||
 			!list && branch.AdditionalProperties != nil {
@@ -222,7 +272,7 @@ func (v validation) anyOf(s *jsonschema.Schema, x any, loc []string) bool {
 		}
 	}
 	for _, branch := range s.AnyOf {
-		if branch.Validate(x) == nil {
+		if matches(branch, x) {
 			return true
 		}
 	}

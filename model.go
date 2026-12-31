@@ -286,14 +286,21 @@ func (st Story) marshalJSON(version string) ([]byte, error) {
 	data, err := json.Marshal(struct {
 		Kind string `json:"kind"`
 		fields
-	}{"story", fields(st)}, json.Deterministic(true))
+	}{"story", fields(st)}, json.Deterministic(true), jsontext.AllowDuplicateNames(true))
 	if err != nil || len(data) > maxStorySize {
 		return nil, errors.New("troupe: cannot encode story")
 	}
-	// Check raw numbers before rounding to double (Format 2.2).
-	value := jsontext.Value(data)
-	if _, err := ijson.Decode(data); err != nil || value.Format(jsontext.CanonicalizeRawFloats(true)) != nil || len(value) > maxStorySize {
+	// Check duplicate names once, along with raw numbers before
+	// rounding to double (Format 2.2).
+	floats, invalid := ijson.Check(data)
+	if invalid != nil {
 		return nil, errors.New("troupe: invalid story encoding")
+	}
+	value := jsontext.Value(data)
+	if floats {
+		if err := value.Format(jsontext.CanonicalizeRawFloats(true), jsontext.AllowDuplicateNames(true)); err != nil || len(value) > maxStorySize {
+			return nil, errors.New("troupe: invalid story encoding")
+		}
 	}
 	return value, nil
 }
@@ -311,13 +318,19 @@ func (h SessionHeader) MarshalJSON() ([]byte, error) {
 // MarshalJSON writes p with the fields its type has: text for a text part,
 // and src and alt for a media part.
 func (p Part) MarshalJSON() ([]byte, error) {
+	return json.Marshal(&p)
+}
+
+// MarshalJSONTo writes a part directly to enc so large openings need
+// no intermediate encoding for each part.
+func (p *Part) MarshalJSONTo(enc *jsontext.Encoder) error {
 	if p.Type == "" || p.Type == "text" {
-		return json.Marshal(partFields(p))
+		return json.MarshalEncode(enc, (*partFields)(p))
 	}
-	return json.Marshal(struct {
-		partFields
+	return json.MarshalEncode(enc, struct {
+		*partFields
 		Text string `json:"text,omitzero"`
-	}{partFields: partFields(p)})
+	}{partFields: (*partFields)(p)})
 }
 
 // UnmarshalJSONFrom reads the fields of a story apart from its fixed kind.

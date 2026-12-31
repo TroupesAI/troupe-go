@@ -200,6 +200,25 @@ func TestReadLimits(t *testing.T) {
 	}
 }
 
+// Variable counts span all owners. Reordering the
+// document's fields must leave the same draft and locations (Format 14).
+func TestReadOwnerLimit(t *testing.T) {
+	var vars []string
+	for i := range 1000 {
+		vars = append(vars, fmt.Sprintf(`{"id":"v%d","type":"int","description":"x"}`, i))
+	}
+	const prefix = `{"troupe":"0.16","kind":"story",`
+	characters := `"characters":[{"id":"c","name":"x","description":"x","variables":[` + vars[0] + `]}]`
+	scenarios := `"scenarios":[{"id":"s","variables":[` + strings.Join(vars, ",") + `]}]`
+	for _, fields := range []string{scenarios + "," + characters, characters + "," + scenarios} {
+		st, ds, err := troupe.ReadStory(strings.NewReader(prefix + fields + "}"))
+		if err != nil || !slices.Equal(locations(ds), []string{"SCHEMA /scenarios/0/variables"}) ||
+			len(st.Characters[0].Variables) != 1 || len(st.Scenarios[0].Variables) != 999 {
+			t.Fatal(err, ds)
+		}
+	}
+}
+
 // Each {} breaks several keywords at one place, which is one failure, so a
 // report stops only once it holds 1,000 lines of them (Format 15.3).
 func TestReadFailureLimit(t *testing.T) {
@@ -212,6 +231,14 @@ func TestReadFailureLimit(t *testing.T) {
 		if last := ds[999]; last.Line != 1_001 || last.Incomplete != incomplete || ds[998].Incomplete {
 			t.Errorf("%d lines: last diagnostic %+v, want incomplete %v", lines, last, incomplete)
 		}
+	}
+
+	// Only a newer minor ignores an unknown member before judging
+	// whether the story reference is empty (Format 13).
+	in := `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s","story":{"future":0}}` + strings.Repeat("\n{}", 999)
+	_, ds, err := troupe.ReadSession(strings.NewReader(in))
+	if err != nil || len(ds) != 1000 || incomplete(ds) || ds[0].Pointer != "/story/future" {
+		t.Errorf("unknown story field: %d diagnostics, incomplete %v, %v", len(ds), incomplete(ds), err)
 	}
 }
 
@@ -350,6 +377,65 @@ func TestReadManyFailures(t *testing.T) {
 		if float64(failing) > 1.15*float64(conforming) {
 			t.Errorf("%s: allocated %d bytes, against %d for a conforming document", c.name, failing, conforming)
 		}
+	}
+}
+
+// Count allocations, which don't depend on when GC runs. A generic tree
+// costs over 300 bytes per single-field object before any typed decoding.
+func TestDenseStory(t *testing.T) {
+	const count = 100_000
+	measure := func(op string, f func()) {
+		t.Helper()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		f()
+		runtime.ReadMemStats(&after)
+		if used := after.TotalAlloc - before.TotalAlloc; used > 300*count {
+			t.Errorf("%s allocated %d bytes for %d objects", op, used, count)
+		}
+	}
+	list := func(item string, n int) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(item+",", n), ",") + "]"
+	}
+	const prefix = `{"troupe":"0.16","kind":"story","cover":"data:image/png;base64,AAAA",`
+	ext := `{"org.example":` + list(`{"k":0}`, count) + "}"
+	doc := prefix + `"ext":` + ext + "}"
+	measure("ReadStory and MarshalJSON", func() {
+		st, ds, err := troupe.ReadStory(strings.NewReader(doc))
+		if err != nil || len(ds) != 0 || string(st.Ext) != ext {
+			t.Fatal(err, ds)
+		}
+		if _, err := st.MarshalJSON(); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	// Fill the report before the examples. A draft still needs the typed
+	// fields for editing, but never a second tree of the unchecked values.
+	examples := list(list(`{"text":"x"}`, 1000), count/1000)
+	draft := []byte(prefix + `"authors":` + list("0", 1000) + `,"about":false,"characters":[{"id":"c","name":"x","description":"x","examples":` + examples + `}]}`)
+	measure("ReadStory and ReplaceFileFields on a draft", func() {
+		st, ds, err := troupe.ReadStory(bytes.NewReader(draft))
+		if err != nil || len(ds) != 1000 || !incomplete(ds) || st.Characters[0].Examples[99][999].Text != "x" {
+			t.Fatal(err, len(ds))
+		}
+		out, err := troupe.ReplaceFileFields(draft, map[string]string{"/cover": "image.mp3"})
+		if err != nil || !bytes.Contains(out, []byte(examples)) {
+			t.Fatal(err)
+		}
+	})
+
+	// Fill the byte budget with whitespace so a small case exercises
+	// the bound on empty placeholders without allocating millions of them.
+	bad := list("0", 1000)
+	tail := `"characters":[{"id":"c","name":"x","description":"x","examples":[` + bad + "," + bad + `,[{"text":"kept"}]]}]}`
+	r := io.MultiReader(strings.NewReader(prefix), io.LimitReader(spaces{}, 32<<20-int64(len(prefix)+len(tail))), strings.NewReader(tail))
+	st, ds, err := troupe.ReadStory(r)
+	if err != nil || !incomplete(ds) {
+		t.Fatal(err, len(ds))
+	}
+	if got := st.Characters[0].Examples; len(got[1]) >= 1000 || got[2][0].Text != "kept" {
+		t.Fatal("expected the malformed exchange alone to be shortened")
 	}
 }
 

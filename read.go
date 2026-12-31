@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"encoding/json/v2"
 	"errors"
 	"io"
 	"regexp"
@@ -18,7 +17,9 @@ import (
 
 // ReadStory reads and checks a story file (Format 15.3). It returns diagnostics
 // sorted by location. The story is nil for unreadable input or a version
-// failure. The error is r's, when reading it fails.
+// failure. In a draft with an incomplete report, exceptionally dense
+// malformed exchanges and content lists may be shortened. Keep the input
+// bytes for edits. The error is r's, when reading it fails.
 func ReadStory(r io.Reader) (*Story, []Diagnostic, error) {
 	return readStoryAs(r, Version)
 }
@@ -30,7 +31,8 @@ func readStoryAs(r io.Reader, version string) (*Story, []Diagnostic, error) {
 }
 
 // ReadPackageStory reads story.json stored apart from a package, given
-// the paths of its other files. Diagnostics name story.json.
+// the paths of its other files. Drafts follow ReadStory. Diagnostics
+// name story.json.
 func ReadPackageStory(r io.Reader, files []string) (*Story, []Diagnostic, error) {
 	rd := packageReader(Version, "story.json", files)
 	st, _, err := rd.story(r)
@@ -180,13 +182,12 @@ func (rd *reader) session(r io.Reader) (*Session, error) {
 type docKind struct {
 	kind   string
 	schema func() *jsonschema.Schema
-	scan   func(*scan, map[string]any)
 }
 
 var (
-	storyDoc       = docKind{"story", func() *jsonschema.Schema { return schemas().story }, (*scan).story}
-	headerDoc      = docKind{"session", func() *jsonschema.Schema { return schemas().header }, (*scan).header}
-	messageDoc     = docKind{"", func() *jsonschema.Schema { return schemas().message }, (*scan).message}
+	storyDoc       = docKind{"story", func() *jsonschema.Schema { return schemas().story }}
+	headerDoc      = docKind{"session", func() *jsonschema.Schema { return schemas().header }}
+	messageDoc     = docKind{"", func() *jsonschema.Schema { return schemas().message }}
 	versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 	messageID      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
@@ -221,51 +222,47 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 		rd.report(CodeUnreadable, "")
 		return false
 	}
-	tree, err := ijson.Decode(data)
-	if e, ok := errors.AsType[*ijson.Error](err); ok {
+	if _, e := ijson.Check(data); e != nil {
 		rd.report(CodeUnreadable, e.Pointer)
 		return false
 	}
-	doc, _ := tree.(map[string]any)
+	doc := raw(bytes.TrimSpace(data))
 	if k.kind != "" {
-		if t, _ := doc["troupe"].(string); versionPattern.MatchString(t) {
+		if t, _ := doc.field("troupe").scalar().(string); versionPattern.MatchString(t) {
 			var supported bool
 			if rd.newer, supported = versions(t, cmp.Or(rd.version, Version)); !supported {
 				rd.report(CodeUnsupportedVersion, "/troupe")
 				return false
 			}
 		}
-		if doc["kind"] != k.kind {
+		if doc.field("kind").scalar() != k.kind {
 			rd.report(CodeUnreadable, "")
 			return false
 		}
-	} else if id, ok := doc["id"].(string); ok {
+	} else if id, ok := doc.field("id").scalar().(string); ok {
 		rd.at.message = validID(id)
 	}
-	sc := scan{report: rd.report, files: rd.files, entries: rd.entries}
-	if rd.full {
-		// Only a later message can follow a full report. Its media
-		// paths still decide readability (Format 15.3).
-		sc.partPaths("", doc)
-		return !rd.unreadable
+	for f := range doc.slots(line) {
+		if path := f.src.scalar().(string); isPackageFile(path) && !rd.files[path] {
+			rd.report(CodeUnreadable, f.pointer)
+			return false
+		}
 	}
-	k.scan(&sc, doc)
+	if rd.full {
+		return true
+	}
+	sc := scan{checker: &rd.checker, doc: doc, entries: rd.entries}
+	sc.lists(k.schema(), doc, "")
 	if line > 1 {
 		rd.entries = sc.entries
 	}
-	if rd.unreadable {
-		return false
-	}
 	if !rd.full {
-		validation{rd.newer, &rd.checker, &sc}.walk(k.schema(), tree, nil)
+		validation{rd.newer, &sc}.walk(k.schema(), sc.trimmed(), nil)
 	}
-	if rd.full && line > 0 { // a story is returned whatever its failures
+	if rd.full && line > 0 {
 		return true
 	}
-	if sc.trimmed {
-		data, _ = json.Marshal(tree)
-	}
-	decode(data, v)
+	decode(sc.trimmed(), v, rd.full)
 	if rd.full {
 		return true
 	}

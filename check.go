@@ -183,11 +183,12 @@ func (c *checker) definitions(chars []Character, worlds []World) {
 				if c.full {
 					return
 				}
-				q := ptr(p, "examples", j, k)
-				if l.Speaker != "char" && l.Speaker != "player" {
-					c.character(l.Speaker, ptr(q, "speaker"))
+				if l.Speaker != "char" && l.Speaker != "player" && c.unknownCharacter(l.Speaker) {
+					c.report(CodeUnknownReference, ptr(p, "examples", j, k, "speaker"))
 				}
-				c.text(ptr(q, "text"), l.Text, nil, own, false)
+				if c.invalidText(l.Text, nil, own, false) {
+					c.report(CodeInvalidMacro, ptr(p, "examples", j, k, "text"))
+				}
 			}
 		}
 		c.entries(p, ch.Entries, nil, own)
@@ -268,13 +269,18 @@ func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
 			if c.full {
 				return
 			}
-			partAt := ptr(q, "content", k)
-			if part.Speaker != "narrator" {
-				c.character(part.Speaker, ptr(partAt, "speaker"))
+			if part.Speaker != "narrator" && c.unknownCharacter(part.Speaker) {
+				c.report(CodeUnknownReference, ptr(q, "content", k, "speaker"))
 			}
-			c.audience(partAt, part.KnownBy)
-			c.text(ptr(partAt, "text"), part.Text, s, ownVars{}, true)
-			c.text(ptr(partAt, "alt"), part.Alt, s, ownVars{}, true)
+			if len(part.KnownBy) > 0 {
+				c.audience(ptr(q, "content", k), part.KnownBy)
+			}
+			if c.invalidText(part.Text, s, ownVars{}, true) {
+				c.report(CodeInvalidMacro, ptr(q, "content", k, "text"))
+			}
+			if c.invalidText(part.Alt, s, ownVars{}, true) {
+				c.report(CodeInvalidMacro, ptr(q, "content", k, "alt"))
+			}
 		}
 		if !c.full && len(o.Set) > 0 {
 			if sc == nil {
@@ -330,9 +336,13 @@ func (c *checker) entries(p jsontext.Pointer, entries []Entry, s *Scenario, own 
 }
 
 func (c *checker) text(p jsontext.Pointer, text string, s *Scenario, own ownVars, random bool) {
-	if !c.full && text != "" && utf8.RuneCountInString(text) <= maxText && !validMacros(text, s, c.names, own, random) {
+	if c.invalidText(text, s, own, random) {
 		c.report(CodeInvalidMacro, p)
 	}
+}
+
+func (c *checker) invalidText(text string, s *Scenario, own ownVars, random bool) bool {
+	return !c.full && text != "" && utf8.RuneCountInString(text) <= maxText && !validMacros(text, s, c.names, own, random)
 }
 
 func (c *checker) audience(p jsontext.Pointer, ids Audience) {
@@ -340,8 +350,8 @@ func (c *checker) audience(p jsontext.Pointer, ids Audience) {
 		if c.full {
 			return
 		}
-		if id != "narrator" && id != "everyone" {
-			c.character(id, ptr(p, "knownBy", i))
+		if id != "narrator" && id != "everyone" && c.unknownCharacter(id) {
+			c.report(CodeUnknownReference, ptr(p, "knownBy", i))
 		}
 	}
 }
@@ -491,7 +501,7 @@ func (c *checker) authoredKey(p jsontext.Pointer, v *Variable, values map[string
 	if c.full || !v.hasType() {
 		return
 	}
-	if val.Kind() == '{' {
+	if val.Kind() == '{' || val.Kind() == '[' && v.Type != "set" {
 		c.report(CodeInvalidValue, p)
 		return
 	}

@@ -6,25 +6,68 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 )
 
 // maxSafeInteger bounds integer fields and int values (Format 2.2, 8.5).
 const maxSafeInteger = 1<<53 - 1
 
-// lenient decodes into the typed model whatever read without UNREADABLE.
-// A value of the wrong type reads as absent for the remaining checks.
-var lenient json.Options
+// A field of the wrong type reads as absent for the remaining checks.
+var lenient, model json.Options
 
 func init() {
-	// Set here, since decodeField refers to it.
+	// Set here, since decodeField refers to lenient.
 	lenient = json.WithUnmarshalers(json.UnmarshalFromFunc(decodeField))
+	model = modelOptions(nil)
 }
 
-// decode decodes a document's bytes into v, a pointer to the typed model.
-func decode(data []byte, v any) {
-	if err := json.Unmarshal(data, v, lenient); err != nil {
+func modelOptions(spare *int) json.Options {
+	return json.WithUnmarshalers(json.JoinUnmarshalers(
+		json.UnmarshalFunc(decodeList[Line](spare)),
+		json.UnmarshalFunc(decodeList[Part](spare)),
+		json.UnmarshalFromFunc(decodeField),
+	))
+}
+
+// The shortest line or part is {"text":""}, plus a separator or bracket.
+const minItemBytes = len(`{"text":""},`)
+
+func decode(data []byte, v any, incomplete bool) {
+	opts := model
+	if incomplete {
+		// A draft of tiny invalid items can expand into millions of empty
+		// structs. Allow as many extra slots as could fit in the remaining
+		// bytes and a complete report's worth of malformed items.
+		spare := (maxStorySize-len(data))/minItemBytes + maxFailures
+		opts = modelOptions(&spare)
+	}
+	if err := json.Unmarshal(data, v, opts, jsontext.AllowDuplicateNames(true)); err != nil {
 		panic("troupe: decoding the typed model: " + err.Error())
+	}
+}
+
+// Allocate dense lists once, at their final size. An incomplete draft
+// keeps a prefix of each list too short to hold its items (Format 4, 11).
+func decodeList[T Line | Part](spare *int) func([]byte, *[]T) error {
+	return func(data []byte, dst *[]T) error {
+		if raw(data).kind() != '[' {
+			return nil
+		}
+		n, end := 0, 1
+		for _, item := range raw(data).items {
+			if spare != nil && n >= len(data)/minItemBytes {
+				if *spare == 0 {
+					data = append(slices.Clone(data[:end]), ']')
+					break
+				}
+				*spare -= 1
+			}
+			n++
+			end = raw(data).end(item)
+		}
+		*dst = make([]T, n)
+		return json.Unmarshal(data, dst, lenient, jsontext.AllowDuplicateNames(true))
 	}
 }
 
