@@ -372,7 +372,12 @@ func runParse(t *testing.T, tc test) {
 			t.Fatalf("want %s package, diagnostics %v", want.Package, ds)
 		}
 		if pkg != nil {
-			st, s = pkg.Story, pkg.Session
+			st = pkg.Story
+		}
+		if err == nil && pkg != nil && pkg.SessionPackage {
+			var sds []troupe.Diagnostic
+			s, sds, err = pkg.ReadSession()
+			ds = append(ds, sds...)
 		}
 	default:
 		t.Fatalf("unknown kind %s", tc.Kind)
@@ -457,9 +462,14 @@ func runParse(t *testing.T, tc test) {
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	_, ds, err = troupe.ReadPackageAs(bytes.NewReader(data.Bytes()), int64(data.Len()), version)
+	saved, ds, err := troupe.ReadPackageAs(bytes.NewReader(data.Bytes()), int64(data.Len()), version)
 	if err != nil || len(ds) > 0 {
 		t.Fatal(err, ds)
+	}
+	if s != nil {
+		if _, ds, err = saved.ReadSession(); err != nil || len(ds) > 0 {
+			t.Fatal(err, ds)
+		}
 	}
 	before, after := unpack(t, input), unpack(t, data.Bytes())
 	if !slices.Equal(slices.Sorted(maps.Keys(before)), slices.Sorted(maps.Keys(after))) {
@@ -665,7 +675,8 @@ func (c *testCase) readPackage() (*troupe.Story, *troupe.Session, []troupe.Diagn
 		return nil, nil, nil, fmt.Errorf("the package doesn't read: %v", diags)
 	}
 	if c.SessionFile != "" {
-		return p.Story, p.Session, diags, nil
+		s, sdiags, err := p.ReadSession()
+		return p.Story, s, append(diags, sdiags...), err
 	}
 	return p.Story, nil, diags, nil
 }

@@ -40,8 +40,12 @@ func TestPackageWriter(t *testing.T) {
 	if err != nil || p == nil || len(diags) > 0 {
 		t.Fatalf("ReadPackage: %v, %v", diags, err)
 	}
-	if p.Story.Cover != "images/map.webp" || !p.SessionPackage || p.Session.Header.ID != "chat" || !reflect.DeepEqual(p.Files, []string{"images/map.webp", "x.y/notes.txt"}) {
-		t.Errorf("got the story %+v, session %v, files %v", p.Story, p.Session, p.Files)
+	s, diags, err := p.ReadSession()
+	if err != nil || len(diags) > 0 {
+		t.Fatalf("ReadSession: %v, %v", diags, err)
+	}
+	if p.Story.Cover != "images/map.webp" || !p.SessionPackage || s.Header.ID != "chat" || !reflect.DeepEqual(p.Files, []string{"images/map.webp", "x.y/notes.txt"}) {
+		t.Errorf("got the story %+v, session %v, files %v", p.Story, s, p.Files)
 	}
 	r, err := p.Open("x.y/notes.txt")
 	if err != nil {

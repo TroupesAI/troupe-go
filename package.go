@@ -9,20 +9,23 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 )
 
-// Package holds the root documents and files of a package (Format 12.3).
-// A missing or unreadable document is nil.
+// Package holds the story and files of a package (Format 12.3). ReadSession
+// reads its session. Story is nil without a story.json, or when ReadStory
+// would return none.
 type Package struct {
 	Story          *Story
-	StoryJSON      []byte // story.json as written
-	Session        *Session
-	SessionPackage bool     // session.jsonl is present, even if it failed to read
+	StoryJSON      []byte   // story.json as written
+	SessionPackage bool     // session.jsonl is present
 	Files          []string // paths of all other package files, sorted
 	files          map[string]*zip.File
+	version        string
+	storyID        string // the ID of a story that passed its checks
 }
 
 // Open opens a file of the package by exact path, including either root
@@ -38,9 +41,10 @@ func (p *Package) Open(path string) (io.ReadCloser, error) {
 }
 
 // ReadPackage checks the ZIP archive of size bytes in r, then reads and
-// checks its root documents independently (Format 15.3). The package is nil
-// if the archive fails. A diagnostic names its document or, for a broken ZIP
-// entry, its path when it is a package path. The error is r's.
+// checks its story.json (Format 15.3), leaving a session to
+// Package.ReadSession. The package is nil if the archive fails. A diagnostic
+// names story.json or, for a broken ZIP entry, its path when it is a package
+// path. The error is r's.
 //
 // Before it judges the limit on entries (Format 14), it parses the archive's
 // central directory, which takes memory proportional to the packed size.
@@ -57,36 +61,50 @@ func readPackageAs(r io.ReaderAt, size int64, version string) (*Package, []Diagn
 	if p == nil {
 		return nil, sortDiagnostics(diags), nil
 	}
-	files := make(map[string]bool, len(p.files))
-	for name := range p.files {
-		files[name] = true
+	p.version = version
+	if p.files["story.json"] == nil {
+		return p, nil, nil
 	}
-	for _, name := range []string{"story.json", "session.jsonl"} {
-		f := p.files[name]
-		if f == nil {
-			continue
-		}
-		r, err := f.Open()
-		if err != nil {
-			return nil, nil, err
-		}
-		rd := reader{file: name, version: version, files: files}
-		if name == "story.json" {
-			p.Story, p.StoryJSON, err = rd.story(r)
-		} else {
-			p.Session, err = rd.session(r)
-		}
-		if err := cmp.Or(err, r.Close()); err != nil {
-			return nil, nil, err
-		}
-		diags = append(diags, rd.diagnostics()...)
+	f, err := p.Open("story.json")
+	if err != nil {
+		return nil, nil, err
 	}
-	if len(diags) == 0 && p.Story != nil && p.Session != nil {
-		if id := p.Session.Header.Story.ID; id != "" && p.Story.ID != "" && id != p.Story.ID {
-			diags = append(diags, Diagnostic{Code: CodeUnreadable, File: "session.jsonl", Line: 1, Pointer: "/story/id"})
-		}
+	rd := p.reader("story.json")
+	p.Story, p.StoryJSON, err = rd.story(f)
+	if err := cmp.Or(err, f.Close()); err != nil {
+		return nil, nil, err
 	}
-	return p, sortDiagnostics(diags), nil
+	diags = rd.diagnostics()
+	if len(diags) == 0 {
+		p.storyID = p.Story.ID
+	}
+	return p, diags, nil
+}
+
+// ReadSession reads and checks session.jsonl as ReadPackageSession does. Its
+// story.id must also match the package's story when both have one (Format
+// 12.3). A session can take many times its size in memory, so a caller with a
+// lower limit than Format 14 measures it with Open first. The error is an
+// fs.ErrNotExist when there is no session, or a failure to read the package.
+func (p *Package) ReadSession() (*Session, []Diagnostic, error) {
+	f, err := p.Open("session.jsonl")
+	if err != nil {
+		return nil, nil, err
+	}
+	rd := p.reader("session.jsonl")
+	s, err := rd.session(f)
+	if err := cmp.Or(err, f.Close()); err != nil {
+		return nil, nil, err
+	}
+	if s != nil && s.Header.Story.ID != "" && p.storyID != "" && s.Header.Story.ID != p.storyID {
+		s = nil
+		rd.diags = []Diagnostic{{Code: CodeUnreadable, Line: 1, Pointer: "/story/id"}}
+	}
+	return s, rd.diagnostics(), nil
+}
+
+func (p *Package) reader(file string) reader {
+	return packageReader(p.version, file, slices.Collect(maps.Keys(p.files)))
 }
 
 func (src *source) archive(size int64) (*Package, []Diagnostic) {

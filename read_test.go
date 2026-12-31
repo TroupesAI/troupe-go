@@ -290,8 +290,8 @@ func TestReadErrors(t *testing.T) {
 		t.Fatal(err, diags)
 	}
 	r.err = fail
-	if _, err := p.Open("session.jsonl"); !errors.Is(err, fail) {
-		t.Errorf("Open: %v", err)
+	if _, _, err := p.ReadSession(); !errors.Is(err, fail) {
+		t.Errorf("Package.ReadSession: %v", err)
 	}
 	if _, err := p.Open("no-file"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("missing file: %v", err)
