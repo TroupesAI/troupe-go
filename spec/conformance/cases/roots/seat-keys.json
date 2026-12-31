@@ -1,25 +1,27 @@
 {
-  "description": "An opening that sets the state keys of a cast member marked player (Format 6.3, 8.5, 11.1): its variables and its key of a \"cast\" variable are valid in the opening, since a session may fill its seat; here no player does, so the character is left out of the cast, and the root leaves those state keys out",
+  "description": "Vacant seats and unclaimed player roles contribute neither presence nor speech. Their recorded values wait for them. An opening can bring in other characters or reveal a spoiler (Format 6.1, 8.6, 11.1, 11.2).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "kai",
-        "name": "Kai",
-        "description": "A thief.",
-        "variables": [
-          {
-            "id": "nerve",
-            "type": "int",
-            "initial": 3,
-            "description": "How steady Kai is."
-          }
-        ]
-      },
-      {
         "id": "ann",
         "name": "Ann",
-        "description": "A guard."
+        "description": "Ann."
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea."
+      },
+      {
+        "id": "cy",
+        "name": "Cy",
+        "description": "Cy."
+      },
+      {
+        "id": "zed",
+        "name": "Zed",
+        "description": "Zed."
       }
     ],
     "scenarios": [
@@ -27,35 +29,59 @@
         "id": "s",
         "cast": [
           {
-            "character": "kai",
-            "player": true
+            "seat": "boss"
           },
           {
             "character": "ann"
+          },
+          {
+            "character": "bea",
+            "player": true
+          },
+          {
+            "character": "cy",
+            "spoiler": true
           }
         ],
         "variables": [
           {
             "id": "trust",
             "type": "int",
-            "per": "cast",
-            "description": "Trust in the crew."
+            "description": "d",
+            "per": "cast"
           }
         ],
         "openings": [
           {
-            "id": "vault",
+            "id": "o",
             "set": {
-              "state.kai.nerve": 1,
-              "state.trust.kai": 2,
-              "state.trust.ann": 4
+              "scene.present": [
+                "boss",
+                "ann",
+                "bea"
+              ],
+              "state.trust.boss": 9,
+              "state.trust.bea": 4
             },
             "content": [
               {
-                "speaker": "ann",
-                "text": "Who goes there?"
+                "speaker": "boss",
+                "text": "Mine."
+              },
+              {
+                "speaker": "bea",
+                "text": "Yes."
               }
             ]
+          },
+          {
+            "id": "visit",
+            "set": {
+              "scene.present": [
+                "zed",
+                "cy"
+              ]
+            }
           }
         ]
       }
@@ -64,39 +90,22 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "pat",
+          "id": "boss",
           "name": "Pat",
           "description": "Pat."
+        },
+        {
+          "id": "quin",
+          "name": "Quin",
+          "description": "Quin."
         }
-      ],
-      "players": [
-        "pat"
       ]
     },
-    "messages": [
-      {
-        "id": "1",
-        "from": "system",
-        "opening": "vault",
-        "content": [
-          {
-            "speaker": "ann",
-            "text": "Who goes there?"
-          }
-        ],
-        "changes": [
-          {
-            "by": "opening",
-            "set": {
-              "state.trust.ann": 4
-            }
-          }
-        ]
-      }
-    ]
+    "messages": []
   },
   "tests": [
     {
@@ -106,21 +115,88 @@
       }
     },
     {
-      "type": "state",
-      "name": "the opening's state keys the session has apply; the seat's are left out",
-      "at": "1",
+      "type": "root",
+      "players": [
+        "quin",
+        "boss"
+      ],
       "expect": {
-        "scene.present": [
-          "ann",
-          "pat"
-        ],
-        "state.trust.ann": 4,
-        "state.trust.pat": 0
-      },
-      "absent": [
-        "state.kai.nerve",
-        "state.trust.kai"
-      ]
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "boss",
+            "ann",
+            "quin"
+          ],
+          "scene.players": [
+            "quin",
+            "boss"
+          ]
+        }
+      }
+    },
+    {
+      "type": "root",
+      "opening": "o",
+      "players": [],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": [],
+          "state.trust.boss": 9,
+          "state.trust.bea": 4
+        }
+      }
+    },
+    {
+      "type": "root",
+      "opening": "o",
+      "players": [
+        "bea"
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann",
+            "bea"
+          ],
+          "scene.players": [
+            "bea"
+          ],
+          "state.trust.boss": 9,
+          "state.trust.bea": 4
+        },
+        "content": [
+          {
+            "speaker": "bea",
+            "text": "Yes."
+          }
+        ]
+      }
+    },
+    {
+      "type": "root",
+      "opening": "visit",
+      "players": [
+        "ann"
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "zed",
+            "cy",
+            "ann"
+          ],
+          "scene.players": [
+            "ann"
+          ]
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,137 @@
+{
+  "description": "Reserved forms must parse and name variables in scope. Every option counts, and random is limited to entries and openings (Format 8.3, 9, 15.3).",
+  "story": {
+    "kind": "story",
+    "scenarios": [
+      {
+        "id": "s",
+        "briefing": "Bring {{random::a lamp::a torch}}.",
+        "cast": [
+          {
+            "seat": "you",
+            "notes": "{{state.trust[seat]}}"
+          }
+        ],
+        "entries": [
+          {
+            "id": "e",
+            "text": "{{random::fog::{{state.nothing_here}}}}"
+          },
+          {
+            "id": "one",
+            "text": "Either {{random::a}}."
+          },
+          {
+            "id": "empty",
+            "text": "Or {{random::a::}}."
+          },
+          {
+            "id": "nested",
+            "text": "{{random::rain::{{random::fog::snow}}}}"
+          },
+          {
+            "id": "dot",
+            "text": "Trust is {{state.trust.char}}."
+          },
+          {
+            "id": "start",
+            "text": "{{random::::b}}"
+          },
+          {
+            "id": "end",
+            "text": "{{random::a::b"
+          },
+          {
+            "id": "comment",
+            "text": "{{// never closes"
+          }
+        ],
+        "openings": [
+          {
+            "id": "o",
+            "content": [
+              {
+                "type": "image",
+                "src": "data:image/png;base64,AAAA",
+                "alt": "A door to {{scene.nowhere}}."
+              }
+            ]
+          }
+        ],
+        "variables": [
+          {
+            "id": "v",
+            "type": "int",
+            "description": "How {{state.trust[player] feels."
+          },
+          {
+            "id": "trust",
+            "type": "int",
+            "per": "cast",
+            "description": "d"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": [
+          "INVALID_MACRO"
+        ],
+        "includes": [
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/0/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/1/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/2/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/3/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/briefing"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/cast/0/notes"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/openings/0/content/0/alt"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/variables/0/description"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/4/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/5/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/6/text"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/entries/7/text"
+          }
+        ]
+      }
+    }
+  ]
+}

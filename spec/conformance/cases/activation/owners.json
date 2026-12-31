@@ -1,0 +1,248 @@
+{
+  "description": "An entry needs its owner in use. A character's entries default to that character and the narrator. An explicit audience can leave the owner out. The rule persists offstage (Format 6.4, 7.1, 7.4).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann.",
+        "entries": [
+          {
+            "id": "own",
+            "text": "own"
+          },
+          {
+            "id": "all",
+            "text": "all",
+            "knownBy": "everyone"
+          },
+          {
+            "id": "to_bea",
+            "text": "to_bea",
+            "knownBy": [
+              "bea"
+            ]
+          },
+          {
+            "id": "aside",
+            "text": "aside",
+            "knownBy": [
+              "narrator"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea.",
+        "entries": [
+          {
+            "id": "own",
+            "text": "own"
+          }
+        ]
+      },
+      {
+        "id": "zed",
+        "name": "Zed",
+        "description": "Zed.",
+        "entries": [
+          {
+            "id": "all",
+            "text": "all",
+            "knownBy": "everyone"
+          },
+          {
+            "id": "to_ann",
+            "text": "to_ann",
+            "knownBy": [
+              "ann"
+            ]
+          }
+        ]
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w1",
+        "name": "One",
+        "entries": [
+          {
+            "id": "lore",
+            "text": "lore"
+          }
+        ]
+      },
+      {
+        "id": "w2",
+        "name": "Two",
+        "entries": [
+          {
+            "id": "lore",
+            "text": "lore"
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "worlds": [
+          "w1"
+        ],
+        "cast": [
+          {
+            "seat": "you"
+          },
+          {
+            "character": "ann"
+          },
+          {
+            "character": "bea"
+          }
+        ],
+        "entries": [
+          {
+            "id": "rule",
+            "text": "rule"
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat.",
+          "entries": [
+            {
+              "id": "past",
+              "text": "past"
+            }
+          ]
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Hi."
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann",
+            "bea"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Back soon."
+          }
+        ],
+        "set": {
+          "scene.present": [
+            "you",
+            "bea"
+          ]
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "active",
+      "name": "Ann cannot read her own entry addressed only to Bea",
+      "for": "ann",
+      "at": "1",
+      "expect": [
+        "characters/ann/all",
+        "characters/ann/own",
+        "scenarios/s/rule",
+        "worlds/w1/lore"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "for Bea",
+      "for": "bea",
+      "at": "1",
+      "expect": [
+        "characters/ann/all",
+        "characters/ann/to_bea",
+        "characters/bea/own",
+        "scenarios/s/rule",
+        "worlds/w1/lore"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "for the narrator",
+      "for": "narrator",
+      "at": "1",
+      "expect": [
+        "characters/ann/all",
+        "characters/ann/aside",
+        "characters/ann/own",
+        "characters/ann/to_bea",
+        "characters/bea/own",
+        "characters/you/past",
+        "scenarios/s/rule",
+        "worlds/w1/lore"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "for the player's character",
+      "for": "you",
+      "at": "1",
+      "expect": [
+        "characters/ann/all",
+        "characters/you/past",
+        "scenarios/s/rule",
+        "worlds/w1/lore"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2",
+      "for": "bea",
+      "expect": [
+        "characters/ann/all",
+        "characters/ann/to_bea",
+        "characters/bea/own",
+        "scenarios/s/rule",
+        "worlds/w1/lore"
+      ]
+    }
+  ]
+}

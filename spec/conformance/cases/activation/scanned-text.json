@@ -1,0 +1,294 @@
+{
+  "description": "The current and previous rounds supply the visible text. Each part is scanned separately with its effective speaker, including literal braces (Format 7.2, 11.1, 11.4, 11.5, 12.2).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s"
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "content": [
+          {
+            "text": "The lantern swings."
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann",
+            "bea"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Hello? {{char}}?"
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Nothing."
+          },
+          {
+            "speaker": "narrator",
+            "text": "A gull cries over the storm"
+          },
+          {
+            "speaker": "narrator",
+            "text": "lamps go out."
+          },
+          {
+            "text": "The vault code is nine.",
+            "knownBy": [
+              "ann"
+            ]
+          },
+          {
+            "type": "image",
+            "src": "data:image/png;base64,iVBORw0KGgo=",
+            "alt": "A compass."
+          },
+          {
+            "type": "audio",
+            "src": "data:audio/ogg;base64,AAAA",
+            "speaker": "bea",
+            "knownBy": [
+              "ann"
+            ],
+            "alt": "Chimes."
+          },
+          {
+            "type": "video",
+            "src": "data:video/mp4;base64,AAAA",
+            "alt": "A fox."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Anyone there?"
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "model",
+        "char": "bea",
+        "content": [
+          {
+            "text": "I hide the rope."
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "6",
+        "parent": "5",
+        "from": "model",
+        "char": "bea",
+        "content": [
+          {
+            "text": "No."
+          }
+        ]
+      },
+      {
+        "id": "7",
+        "parent": "6",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Good."
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "condition",
+      "name": "system text in round 0",
+      "at": "1",
+      "expr": "hit('lantern')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "round 1 and the one before",
+      "at": "3",
+      "expr": "hit('lantern') && hit('hello')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "two rounds back",
+      "at": "4",
+      "expr": "hit('lantern')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "all of round 1 and of round 2",
+      "at": "6",
+      "expr": "hit('hello') && hit('nothing') && hit('anyone')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "7",
+      "expr": "hit('hello') || hit('nothing')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "names are part of the text",
+      "at": "3",
+      "expr": "hit('Pat') && hit('pat: hello') && hit('ann: nothing')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "narration in Ann's message has no name",
+      "at": "3",
+      "expr": "hit('ann: a gull')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "a keyword doesn't run from one part into the next",
+      "at": "3",
+      "expr": "hit('storm lamps')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "a message's text is used as written",
+      "at": "3",
+      "expr": "hit('char')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "media descriptions stay out of keyword matching",
+      "at": "3",
+      "expr": "hit('compass') || hit('chimes') || hit('fox')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "for Ann, who knows the part",
+      "at": "3",
+      "expr": "hit('vault')",
+      "char": "ann",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "for Bea, who doesn't",
+      "at": "3",
+      "expr": "hit('vault')",
+      "char": "bea",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "Ann's condition names Ann but scans only what Bea knows",
+      "at": "3",
+      "self": "ann",
+      "char": "bea",
+      "expr": "char == 'ann' && !hit('vault')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the narrator knows the private aside",
+      "at": "3",
+      "expr": "hit('vault')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "hidden text is outside the scan",
+      "at": "6",
+      "expr": "hit('rope')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "even for its speaker",
+      "at": "6",
+      "expr": "hit('rope')",
+      "char": "bea",
+      "expect": false
+    },
+    {
+      "type": "knows",
+      "name": "media parts retain speaker and witnesses",
+      "message": "3",
+      "part": 5,
+      "expect": [
+        "ann",
+        "bea",
+        "narrator"
+      ]
+    }
+  ]
+}

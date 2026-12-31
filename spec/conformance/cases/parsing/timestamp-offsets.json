@@ -1,0 +1,98 @@
+{
+  "description": "Timestamps (Format 2.5): an at is in UTC with an uppercase T and Z, or carries a numeric offset; a lowercase t or z, or an offset that isn't +hh:mm or -hh:mm with hours 00-23 and minutes 00-59, is SCHEMA",
+  "tests": [
+    {
+      "type": "parse",
+      "kind": "session",
+      "name": "a valid offset with minutes",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-17T21:04:00+05:45\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "parse",
+      "kind": "session",
+      "name": "an offset without a colon",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-17T21:04:00+0200\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "kind": "session",
+      "name": "an offset hour past 23",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-17T21:04:00+24:00\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a timestamp in UTC",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-11T09:00:00Z\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a timestamp with an offset",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-11T12:00:00.250+03:00\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a lowercase z",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-11T09:00:00z\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a lowercase t",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-11t09:00:00Z\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an offset minute past 59",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2026-10-17T21:04:00+00:60\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a leap second",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"2016-12-31T23:59:60Z\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    }
+  ]
+}

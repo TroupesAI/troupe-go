@@ -1,0 +1,217 @@
+{
+  "description": "A drop distinguishes a world from a session character with the same ID. Replacements and re-additions go last. A drop precedes additions on its message and leaves siblings alone (Format 2.4, 7.1, 11.3).",
+  "story": {
+    "kind": "story",
+    "worlds": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "entries": [
+          {
+            "id": "clock",
+            "text": "clock"
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "entries": [
+          {
+            "id": "rule",
+            "text": "rule"
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "ann",
+          "name": "Ann",
+          "description": "Ann.",
+          "entries": [
+            {
+              "id": "clock",
+              "text": "clock",
+              "knownBy": "everyone"
+            }
+          ]
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": [
+            "ann"
+          ]
+        },
+        "entries": [
+          {
+            "id": "clue",
+            "text": "clue",
+            "knownBy": "everyone"
+          },
+          {
+            "id": "secret",
+            "text": "secret",
+            "knownBy": [
+              "ann"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "system",
+        "drop": [
+          "worlds/ann/clock"
+        ],
+        "entries": [
+          {
+            "id": "clue",
+            "text": "clue",
+            "knownBy": [
+              "narrator"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "system",
+        "drop": [
+          "characters/ann/clock",
+          "scenarios/s/rule",
+          "session/secret"
+        ]
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "system",
+        "entries": [
+          {
+            "id": "secret",
+            "text": "secret",
+            "knownBy": "everyone"
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "system",
+        "drop": [
+          "session/clue"
+        ],
+        "entries": [
+          {
+            "id": "clue",
+            "text": "clue",
+            "knownBy": "everyone"
+          }
+        ]
+      },
+      {
+        "id": "2b",
+        "parent": "1",
+        "from": "system",
+        "content": [
+          {
+            "text": "No change."
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "active",
+      "at": "1",
+      "expect": [
+        "characters/ann/clock",
+        "scenarios/s/rule",
+        "worlds/ann/clock",
+        "session/clue",
+        "session/secret"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2",
+      "expect": [
+        "characters/ann/clock",
+        "scenarios/s/rule",
+        "session/secret",
+        "session/clue"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2",
+      "for": "ann",
+      "expect": [
+        "characters/ann/clock",
+        "scenarios/s/rule",
+        "session/secret"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "3",
+      "expect": [
+        "session/clue"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "4",
+      "expect": [
+        "session/clue",
+        "session/secret"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "5",
+      "expect": [
+        "session/secret",
+        "session/clue"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2b",
+      "for": "ann",
+      "expect": [
+        "characters/ann/clock",
+        "scenarios/s/rule",
+        "worlds/ann/clock",
+        "session/clue",
+        "session/secret"
+      ]
+    }
+  ]
+}

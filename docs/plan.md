@@ -4,10 +4,7 @@ What troupe-go still has to build, and what the platform needs from it, which th
 
 ## Still to build
 
-What remains is what the platform needs and the suite doesn't test. Build each item when the platform asks for it, with tests of our own:
-
-- Writing a session from the typed model, for exporting the chats people play on the platform, which comes after its launch.
-- Revisit how states hold session entries once the platform adds them, or if stored states grow too large. Every stored state holds the entries' text, up to 10,000 (Format 14), and `Apply` copies them for each message that adds, replaces or removes one, so replaying 100,000 such messages over 10,000 entries takes seconds.
+- Revisit the cost of storing and updating session entries when the platform starts keeping them in stored states. A path can accumulate 100,000 entries (Format 14).
 
 ## What the platform needs
 
@@ -15,8 +12,8 @@ The platform's API (its architecture is in `docs/stack.md` of the platform repos
 
 - **Import** a single file or a package that a person uploads, show its diagnostics with their locations, and store it as `json`. Fields it queries come from the typed model: name, rating, tags.
 - **Start a session** from an opening.
-- **Prepare each generation:** the state at the evaluation point, the entries retrieval would activate and the active entries, each with its reference, its priority and where it is placed, macros rendered for the character being written for, and what each character knows. A path can be 100,000 messages long, so the state at a message must be computable from its parent's state and that message's changes. Replaying the whole path for every message won't do.
+- **Prepare each generation:** the state at the evaluation point, the entries retrieval would activate and the active entries, each with its reference, its priority and where it is placed, macros rendered for the character being written for, and what each character knows. The state at a message must be computable from its parent's state and that message's changes. Replaying the whole path for every message won't do.
 - **Record a message**, after checking the changes a player or model proposes.
 - **Show the state** at a message to the people playing: each state key it holds, with its variable and its value, and one value or key at a time as a macro renders it, so that a hidden character's name can be left out.
 - **Edit** a stored story.json as people type, though a draft may not conform yet: check the ID of each object added, rename an ID with every reference to it, and offer the state keys an opening's `set` can write, each with its variable. The platform applies the editor's JSON Patches itself, then reads and checks the result.
-- **Export** a package with its images and sessions.
+- **Export** a story or session package with its media.

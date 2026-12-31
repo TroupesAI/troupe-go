@@ -2,7 +2,7 @@
 
 A Go library for [Troupe](https://github.com/TroupesAI/troupe), an open file format for AI roleplay. It reads Troupe files, checks them, and computes what they mean: the state at a message, how macros render, how conditions evaluate and who knows what.
 
-**Status:** in development, targeting Troupe 0.15, the spec's current draft. It passes the whole conformance suite; the [plan](docs/plan.md) says what is still to come.
+**Status:** in development, targeting Troupe 0.16, the spec's current draft. It passes the whole conformance suite; the [plan](docs/plan.md) says what is still to come.
 
 ## Scope
 
@@ -11,7 +11,7 @@ In scope: everything the [spec](https://github.com/TroupesAI/troupe/blob/main/sp
 - Reading stories, packages and sessions: I-JSON, the limits, versions, the schemas and unknown fields (Format 2.2, 11, 12, 13, 14).
 - The checks and their codes (Format 15.3).
 - The state at a message (Format 8.6).
-- Macros (Format 9) and conditions in CEL (Format 10).
+- Macros (Format 9) and conditions (Format 10).
 - Entry activation (Format 7.2) and knowledge (Format 7.4, 11.5).
 - Writing: roots made from openings (Format 11.1), escaping (Format 9), files written back with the `ext` of everything they keep as given (Format 13), and IDs checked as Format 2.3 requires and renamed with their references.
 
@@ -21,7 +21,7 @@ Out of scope: everything the spec leaves to apps (Format 1.1). That includes pro
 
 - **The spec decides.** When the code and the spec disagree, the code is wrong. When the spec is wrong or unclear, it's fixed upstream, never worked around here.
 - **No I/O.** The library doesn't open files or network connections, and it doesn't read the environment. Callers pass the data in.
-- **Deterministic.** Randomness, such as `{{pick}}` and `chance`, comes from a source the caller supplies, so every result can be reproduced.
+- **Deterministic.** Randomness, such as `{{random}}` and `chance`, comes from a source the caller supplies, so every result can be reproduced.
 - **Bounded.** The limits of Format 14 are enforced while reading, before any expensive work, so hostile input can't exhaust memory or CPU.
 - **Content stays private.** Errors and diagnostics carry codes, locations and IDs, never text from a document, since apps log them.
 

@@ -5,171 +5,211 @@ import (
 	"iter"
 	"regexp"
 	"strconv"
-	"strings"
 )
 
-// The limits of Format 14, other than the value limits, which are checks of
-// their own (Format 8.5).
+// Format 14. The schemas enforce each field's limits separately.
 const (
-	maxStorySize      = 32 << 20
+	maxStorySize      = 32 << 20 // also each line of a session
 	maxSessionSize    = 256 << 20
-	maxMessages       = 100_000
 	maxZipEntries     = 10_000
+	maxPackedSize     = 544 << 20
 	maxUnpackedSize   = 512 << 20
+	maxCondition      = 4000
+	maxText           = 100_000
+	maxPartText       = 200_000
 	maxEntries        = 10_000
 	maxVariables      = 1_000
-	maxText           = 1 << 20
-	maxSessionEntries = 10_000
-	maxCEL            = 4 << 10
-	maxCast           = 256 // members of a scenario's cast, and characters a session adds
+	maxLocations      = 1_000
+	maxSessionEntries = 100_000
 )
 
-// packagePath is the grammar of a package's file paths (Format 12.3).
 var packagePath = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`)
 
-// isPackageFile reports whether name can be a file of a package: it follows
-// the grammar, with segments of at most 255 bytes (Format 12.3).
 func isPackageFile(name string) bool {
-	if !packagePath.MatchString(name) {
-		return false
-	}
-	for seg := range strings.SplitSeq(name, "/") {
-		if len(seg) > 255 {
-			return false
-		}
-	}
-	return true
+	return len(name) <= 255 && packagePath.MatchString(name)
 }
 
-// scan checks a document's limits and file references before the schema pass,
-// so no other check walks what a limit bounds (Format 14). It reads the
-// document leniently: values of the wrong type are the schema's to report.
+// scan checks limits shared across owners and lines, and whether media
+// paths name package files (Format 12.2, 12.3, 14).
 type scan struct {
-	report func(jsontext.Pointer) // reports UNREADABLE
-	failed bool                   // whether it reported any
-	// files are the paths of a package's files; nil outside a package,
-	// where package paths aren't allowed (Format 12.2).
-	files      map[string]bool
-	entries    int
-	variables  int
-	characters int
+	report                        func(Code, jsontext.Pointer)
+	files                         map[string]bool
+	entries, variables, locations int
+	trimmed                       bool
 }
 
 func (s *scan) story(doc map[string]any) {
-	s.image("", doc, "cover")
-	for p, c := range each(doc, "", "characters") {
-		s.character(p, c)
-	}
-	for p, w := range each(doc, "", "worlds") {
-		s.world(p, w)
-	}
+	// Package rules take precedence even beyond a collection limit
+	// (Format 15.3). Check paths before shortening the lists.
+	s.media("", doc, "cover")
 	for p, sc := range each(doc, "", "scenarios") {
-		if cast, _ := sc["cast"].([]any); len(cast) > maxCast {
-			s.fail(p.AppendToken("cast").AppendToken(strconv.Itoa(maxCast)))
+		for op, o := range each(sc, p, "openings") {
+			s.partPaths(op, o)
 		}
+	}
+	s.lists("", doc, 1000, "tags", "authors", "warnings")
+	s.lists("", doc, 100, "scenarios")
+	s.header(doc)
+	for p, sc := range each(doc, "", "scenarios") {
 		s.owner(p, sc)
+		s.lists(p, sc, 100, "openings")
+		s.lists(p, sc, 1000, "cast", "worlds")
 		for op, o := range each(sc, p, "openings") {
 			s.content(op, o)
+			s.set(op, o)
 		}
 	}
 }
 
 func (s *scan) header(doc map[string]any) {
 	for p, c := range each(doc, "", "characters") {
-		if s.characters++; s.characters == maxCast+1 {
-			s.fail(p)
+		s.media(p, c, "avatar")
+		for ip, image := range each(c, p, "images") {
+			s.media(ip, image, "src")
 		}
-		s.character(p, c)
 	}
 	for p, w := range each(doc, "", "worlds") {
-		s.world(p, w)
+		for lp, l := range each(w, p, "locations") {
+			s.media(lp, l, "image")
+		}
+	}
+	s.lists("", doc, 256, "characters", "worlds")
+	for p, c := range each(doc, "", "characters") {
+		s.lists(p, c, 1000, "images", "aliases", "examples")
+		if examples, ok := c["examples"].([]any); ok {
+			for i, exchange := range examples {
+				if lines, _ := exchange.([]any); len(lines) > 1000 {
+					s.report(CodeSchema, ptr(p, "examples", i))
+					examples[i] = lines[:1000]
+					s.trimmed = true
+				}
+			}
+		}
+		for ip, image := range each(c, p, "images") {
+			s.lists(ip, image, 1000, "tags")
+		}
+		s.owner(p, c)
+	}
+	for p, w := range each(doc, "", "worlds") {
+		s.count(p, w, "locations", &s.locations, maxLocations)
+		s.owner(p, w)
 	}
 }
 
 func (s *scan) message(doc map[string]any) {
+	s.partPaths("", doc)
 	s.content("", doc)
-	for p, e := range each(doc, "", "entries") {
-		s.entry(p, e)
-	}
+	s.set("", doc)
+	s.lists("", doc, 1000, "drop")
+	s.entryLists("", doc, maxSessionEntries)
 }
 
-func (s *scan) character(p jsontext.Pointer, c map[string]any) {
-	s.text(p, c, "description")
-	s.image(p, c, "avatar")
-	s.owner(p, c)
-}
-
-func (s *scan) world(p jsontext.Pointer, w map[string]any) {
-	s.text(p, w, "description")
-	for lp, l := range each(w, p, "locations") {
-		s.text(lp, l, "description")
-		s.image(lp, l, "image")
-	}
-	s.owner(p, w)
-}
-
-// owner checks a character's, world's or scenario's entries and variables.
 func (s *scan) owner(p jsontext.Pointer, o map[string]any) {
-	for ep, e := range each(o, p, "entries") {
-		if s.entries++; s.entries == maxEntries+1 {
-			s.fail(ep)
+	s.entryLists(p, o, maxEntries)
+	s.count(p, o, "variables", &s.variables, maxVariables)
+	for q, v := range each(o, p, "variables") {
+		s.lists(q, v, 1000, "values", "by")
+		s.value(q, v, "initial")
+		if m, ok := v["initialFor"].(map[string]any); ok {
+			for k := range m {
+				s.value(q.AppendToken("initialFor"), m, k)
+			}
 		}
-		s.entry(ep, e)
-	}
-	for vp, v := range each(o, p, "variables") {
-		if s.variables++; s.variables == maxVariables+1 {
-			s.fail(vp)
-		}
-		s.text(vp, v, "description")
 	}
 }
 
-func (s *scan) entry(p jsontext.Pointer, e map[string]any) {
-	s.text(p, e, "text")
-	if when, ok := e["when"].(string); ok && len(when) > maxCEL {
-		s.fail(p.AppendToken("when"))
+func (s *scan) entryLists(p jsontext.Pointer, o map[string]any, limit int) {
+	s.count(p, o, "entries", &s.entries, limit)
+	for q, e := range each(o, p, "entries") {
+		s.lists(q, e, 1000, "keywords", "knownBy")
 	}
 }
 
-// content checks the parts of a message or an opening.
+func (s *scan) set(p jsontext.Pointer, o map[string]any) {
+	set, _ := o["set"].(map[string]any)
+	for k := range set {
+		if k == "scene.present" || k == "scene.players" {
+			s.lists(p.AppendToken("set"), set, 1000, k)
+		} else {
+			s.value(p.AppendToken("set"), set, k)
+		}
+	}
+}
+
+func (s *scan) value(p jsontext.Pointer, o map[string]any, key string) {
+	// State keys and initialFor IDs are ASCII (Format 2.3, 8.5).
+	// Bound the prefix before copying it into each member's pointer.
+	if len(key) > 1000 {
+		s.report(CodeSchema, p.AppendToken(key))
+		delete(o, key)
+		s.trimmed = true
+		return
+	}
+	m, ok := o[key].(map[string]any)
+	if !ok {
+		s.lists(p, o, maxSetMembers, key)
+		return
+	}
+	if len(m) > maxSetMembers {
+		s.report(CodeSchema, p.AppendToken(key))
+		delete(o, key)
+		s.trimmed = true
+		return
+	}
+	p = p.AppendToken(key)
+	for name := range m {
+		s.lists(p, m, maxSetMembers, name)
+	}
+}
+
+// The schema validator checks every item even past maxItems. Keep only
+// the bounded prefix for it and the remaining checks (Format 14).
+func (s *scan) lists(p jsontext.Pointer, o map[string]any, limit int, keys ...string) {
+	for _, k := range keys {
+		if values, _ := o[k].([]any); len(values) > limit {
+			s.report(CodeSchema, p.AppendToken(k))
+			o[k] = values[:limit]
+			s.trimmed = true
+		}
+	}
+}
+
+func (s *scan) count(p jsontext.Pointer, o map[string]any, key string, total *int, limit int) {
+	values, _ := o[key].([]any)
+	s.lists(p, o, max(limit-*total, 0), key)
+	*total += len(values)
+}
+
 func (s *scan) content(p jsontext.Pointer, o map[string]any) {
+	s.lists(p, o, 1000, "content")
 	for pp, part := range each(o, p, "content") {
-		s.text(pp, part, "text")
-		if part["type"] == "image" {
-			s.image(pp, part, "src")
+		s.lists(pp, part, 1000, "knownBy")
+	}
+}
+
+func (s *scan) partPaths(p jsontext.Pointer, o map[string]any) {
+	for pp, part := range each(o, p, "content") {
+		switch part["type"] {
+		case "image", "audio", "video":
+			s.media(pp, part, "src")
 		}
 	}
 }
 
-func (s *scan) text(p jsontext.Pointer, o map[string]any, key string) {
-	if t, ok := o[key].(string); ok && len(t) > maxText {
-		s.fail(p.AppendToken(key))
+func (s *scan) media(p jsontext.Pointer, o map[string]any, key string) {
+	if path, _ := o[key].(string); isPackageFile(path) && !s.files[path] {
+		s.report(CodeUnreadable, p.AppendToken(key))
 	}
 }
 
-// image checks a field that holds a file: a package path is allowed only in
-// a package, and must name one of its files (Format 12.2, 12.3).
-func (s *scan) image(p jsontext.Pointer, o map[string]any, key string) {
-	path, ok := o[key].(string)
-	if ok && packagePath.MatchString(path) && !s.files[path] {
-		s.fail(p.AppendToken(key))
-	}
-}
-
-func (s *scan) fail(p jsontext.Pointer) {
-	s.failed = true
-	s.report(p)
-}
-
-// each yields the items of the array o[key], with their pointers: an object
-// as it is, and any other value as nil, so a limit counts every item of the
-// document as written (Format 15.3) and only objects are read.
+// each yields objects with the indices they have before decoding, even when
+// an item of the wrong type makes the whole list fail the schema.
 func each(o map[string]any, p jsontext.Pointer, key string) iter.Seq2[jsontext.Pointer, map[string]any] {
 	return func(yield func(jsontext.Pointer, map[string]any) bool) {
 		items, _ := o[key].([]any)
 		for i, item := range items {
-			obj, _ := item.(map[string]any)
-			if !yield(p.AppendToken(key).AppendToken(strconv.Itoa(i)), obj) {
+			obj, ok := item.(map[string]any)
+			if ok && !yield(p.AppendToken(key).AppendToken(strconv.Itoa(i)), obj) {
 				return
 			}
 		}

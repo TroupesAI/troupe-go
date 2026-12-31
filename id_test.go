@@ -12,10 +12,10 @@ import (
 // is unique where its list's objects must be (Format 2.3), and tells a bad
 // pointer, an invalid ID and a taken one apart.
 func TestCheckID(t *testing.T) {
-	st, _, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story",
+	st, _, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story",
 		"characters":[{"id":"kai","name":"Kai","description":"d"}],
 		"worlds":[{"id":"city","name":"City","locations":[{"id":"vault","name":"Vault"}]},{"id":"sea","name":"Sea"}],
-		"scenarios":[{"id":"heist","variables":[{"id":"bell","type":"int","description":"d"}],"openings":[{"id":"o"}]}]}`))
+		"scenarios":[{"id":"heist","cast":[{"seat":"guest"}],"variables":[{"id":"bell","type":"int","description":"d"}],"openings":[{"id":"o"}]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,14 +31,19 @@ func TestCheckID(t *testing.T) {
 		{"/characters", "kai", troupe.ErrIDTaken},
 		{"/characters", "city", troupe.ErrIDTaken},
 		{"/characters", "heist", troupe.ErrIDTaken},
-		{"/characters", "bell", troupe.ErrIDTaken},
-		{"/scenarios/0/variables", "sea", troupe.ErrIDTaken},
+		{"/characters", "bell", nil},
+		{"/characters", "guest", troupe.ErrIDTaken},
+		{"/worlds", "you", troupe.ErrIDInvalid},
+		{"/scenarios/0/cast", "you", nil},
+		{"/scenarios/0/cast", "guest", troupe.ErrIDTaken},
+		{"/scenarios/0/cast", "everyone", troupe.ErrIDInvalid},
+		{"/scenarios/0/variables", "sea", nil},
 		{"/worlds/1/locations", "vault", troupe.ErrIDTaken},
 		{"/scenarios/0/openings", "o", troupe.ErrIDTaken},
 		{"/characters", "narrator", troupe.ErrIDInvalid},
 		{"/characters", "player", troupe.ErrIDInvalid},
 		{"/worlds", "true", troupe.ErrIDInvalid},
-		{"/characters/0/variables", "scene", troupe.ErrIDInvalid},
+		{"/characters/0/variables", "scene", nil},
 		{"/characters", "Kai", troupe.ErrIDInvalid},
 		{"/characters", "7th", troupe.ErrIDInvalid},
 		{"/characters", strings.Repeat("x", 65), troupe.ErrIDInvalid},

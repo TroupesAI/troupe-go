@@ -1,5 +1,5 @@
 {
-  "description": "A \"cast\" variable's initial object (Format 8.3, 15.3): a member naming a character of the story or session is checked though the character is in no cast, so an invalid value for it is INVALID_VALUE",
+  "description": "A cast variable's initial values (Format 8.1, 8.3, 15.3) must have the right type and be in range, including the fallback and values for characters outside the cast.",
   "story": {
     "kind": "story",
     "characters": [
@@ -28,8 +28,11 @@
             "type": "int",
             "per": "cast",
             "description": "Trust in each cast member.",
-            "initial": {
-              "a": 1,
+            "initial": 11,
+            "min": 0,
+            "max": 10,
+            "initialFor": {
+              "a": -1,
               "b": "high"
             }
           }
@@ -47,7 +50,15 @@
         "includes": [
           {
             "code": "INVALID_VALUE",
-            "at": "/scenarios/0/variables/0/initial/b"
+            "at": "/scenarios/0/variables/0/initial"
+          },
+          {
+            "code": "INVALID_VALUE",
+            "at": "/scenarios/0/variables/0/initialFor/a"
+          },
+          {
+            "code": "INVALID_VALUE",
+            "at": "/scenarios/0/variables/0/initialFor/b"
           }
         ]
       }

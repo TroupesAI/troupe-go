@@ -1,41 +1,45 @@
 {
-  "description": "A takeover (Format 8.3, 11.2): a cast character listed in players is played by a person, and stays a key of cast maps, so recorded values stay valid",
+  "description": "Control can pass to a reserved role, then end. Neither change moves anyone into the room or removes an earlier cast member. The role stays vacant on the other branch and shows its ID (Format 6.1, 8.6, 11.2).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann."
       },
       {
-        "id": "b",
+        "id": "bea",
         "name": "Bea",
-        "description": "Bea."
+        "description": "Bea.",
+        "variables": [
+          {
+            "id": "nerve",
+            "type": "int",
+            "description": "d",
+            "initial": 1
+          }
+        ]
       }
     ],
     "scenarios": [
       {
         "id": "s",
         "cast": [
-          {},
           {
-            "character": "a"
+            "character": "ann"
           },
           {
-            "character": "b"
+            "character": "bea",
+            "player": true
           }
         ],
         "variables": [
           {
             "id": "trust",
             "type": "int",
-            "per": "cast",
-            "initial": 50,
-            "by": [
-              "model"
-            ],
-            "description": "d"
+            "description": "d",
+            "per": "cast"
           }
         ]
       }
@@ -44,67 +48,145 @@
   "session": {
     "header": {
       "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p",
-        "b"
-      ]
+      "id": "x1",
+      "scenario": "s"
     },
     "messages": [
       {
         "id": "1",
         "from": "player",
+        "char": "ann",
         "content": [
           {
-            "speaker": "p",
-            "text": "Hi."
+            "text": "Start."
           }
         ],
-        "changes": [
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": [
+            "ann"
+          ],
+          "state.trust.ann": 10,
+          "characters.bea.nerve": 2
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "system",
+        "set": {
+          "scene.players": [
+            "bea"
+          ]
+        }
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "system",
+        "set": {
+          "scene.players": []
+        }
+      },
+      {
+        "id": "2b",
+        "parent": "1",
+        "from": "model",
+        "content": [
           {
-            "by": "model",
-            "set": {
-              "state.trust.b": 90
-            }
+            "text": "Just us."
           }
-        ]
+        ],
+        "set": {
+          "scene.present": [
+            "bea"
+          ]
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "cel",
-      "name": "b is a player",
-      "expr": "players == ['p', 'b']",
-      "expect": true
-    },
-    {
-      "type": "state",
-      "name": "trust keeps b's key and its recorded value",
-      "at": "1",
-      "expect": {
-        "state.trust.p": 50,
-        "state.trust.a": 50,
-        "state.trust.b": 90,
-        "scene.present": [
-          "p",
-          "a",
-          "b"
-        ]
-      }
-    },
-    {
       "type": "check",
       "expect": {
         "codes": []
       }
+    },
+    {
+      "type": "state",
+      "at": "1",
+      "absent": [
+        "state.trust.bea",
+        "characters.bea.nerve"
+      ],
+      "expect": {
+        "scene.players": [
+          "ann"
+        ]
+      }
+    },
+    {
+      "type": "state",
+      "at": "2",
+      "expect": {
+        "scene.present": [
+          "ann"
+        ],
+        "scene.players": [
+          "bea"
+        ],
+        "state.trust.ann": 10,
+        "characters.bea.nerve": 2
+      }
+    },
+    {
+      "type": "state",
+      "at": "3",
+      "expect": {
+        "scene.players": [],
+        "state.trust.bea": 0,
+        "characters.bea.nerve": 2
+      }
+    },
+    {
+      "type": "state",
+      "at": "2b",
+      "absent": [
+        "state.trust.bea",
+        "characters.bea.nerve"
+      ],
+      "expect": {
+        "scene.players": [
+          "ann"
+        ],
+        "scene.present": [
+          "bea"
+        ]
+      },
+      "name": "recorded presence alone cannot claim a reserved role"
+    },
+    {
+      "type": "macro",
+      "at": "2b",
+      "text": "{{scene.present}}",
+      "expect": "bea"
+    },
+    {
+      "type": "condition",
+      "at": "2",
+      "expr": "player == 'bea' && !('bea' in scene.present)",
+      "expect": true
+    },
+    {
+      "type": "knows",
+      "character": "bea",
+      "at": "2b",
+      "expect": [
+        "narrator"
+      ]
     }
   ]
 }

@@ -1,86 +1,64 @@
 {
-  "description": "A session's characters and worlds share the ID namespace with the story's characters, worlds and scenarios, compared after them, and its locations are unique with the story's (Format 2.3, 15.3): a header character or world reusing a story ID of any kind, or a session location reusing a story location's, is DUPLICATE_ID, located at the session's ID",
-  "story": {
-    "kind": "story",
-    "characters": [
-      {
-        "id": "kai",
-        "name": "Kai",
-        "description": "Kai."
-      }
-    ],
-    "worlds": [
-      {
-        "id": "w",
-        "name": "W",
-        "locations": [
-          {
-            "id": "hall",
-            "name": "Hall"
-          }
-        ]
-      }
-    ],
-    "scenarios": [
-      {
-        "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "kai"
-          }
-        ]
-      }
-    ]
-  },
+  "description": "A session checks duplicate IDs in its own header and among entries of each message (Format 2.3, 11.3, 15.3).",
   "session": {
     "header": {
       "kind": "session",
+      "id": "play",
       "scenario": "s",
       "characters": [
         {
-          "id": "kai",
-          "name": "Kai",
-          "description": "A joiner with a story character's ID."
+          "id": "ann",
+          "name": "Ann",
+          "description": "Ann."
         },
         {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
+          "id": "ann",
+          "name": "Belle",
+          "description": "Ann."
         }
-      ],
-      "players": [
-        "p"
       ],
       "worlds": [
         {
-          "id": "w",
-          "name": "W again"
-        },
-        {
-          "id": "w2",
-          "name": "W2",
+          "id": "ann",
+          "name": "World",
           "locations": [
             {
               "id": "hall",
-              "name": "Another hall"
+              "name": "Hall"
             }
           ]
         },
         {
-          "id": "s",
-          "name": "S"
+          "id": "w",
+          "name": "W",
+          "locations": [
+            {
+              "id": "hall",
+              "name": "Hall"
+            }
+          ]
         }
       ]
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
-        "content": [
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": []
+        },
+        "entries": [
           {
-            "speaker": "p",
-            "text": "Hi."
+            "id": "e",
+            "text": "A note.",
+            "knownBy": "everyone"
+          },
+          {
+            "id": "e",
+            "text": "Another note.",
+            "knownBy": "everyone"
           }
         ]
       }
@@ -96,7 +74,7 @@
         "includes": [
           {
             "code": "DUPLICATE_ID",
-            "at": "header/characters/0/id"
+            "at": "header/characters/1/id"
           },
           {
             "code": "DUPLICATE_ID",
@@ -108,7 +86,7 @@
           },
           {
             "code": "DUPLICATE_ID",
-            "at": "header/worlds/2/id"
+            "at": "message:1/entries/1/id"
           }
         ]
       }

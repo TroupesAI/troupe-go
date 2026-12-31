@@ -1,30 +1,71 @@
 {
-  "description": "Characters who join during the session (Format 8.3, 8.6, 11.2): in the cast after the scenario cast, keys of cast maps, not present until a change adds them",
+  "description": "A seat binds on first play or presence along a path. A quote cannot fill it. Recorded writes and names wait for their character. New players join before other arrivals, after the scenario cast (Format 6.1, 8.3, 8.6, 9, 11.2).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann."
+      },
+      {
+        "id": "zed",
+        "name": "Zed",
+        "description": "Zed.",
+        "variables": [
+          {
+            "id": "nerve",
+            "type": "int",
+            "description": "d",
+            "initial": 1
+          }
+        ]
       }
     ],
     "scenarios": [
       {
         "id": "s",
         "cast": [
-          {},
           {
-            "character": "a"
+            "seat": "you"
+          },
+          {
+            "seat": "guest"
+          },
+          {
+            "character": "ann"
           }
         ],
         "variables": [
           {
             "id": "trust",
             "type": "int",
+            "description": "d",
             "per": "cast",
             "initial": 50,
+            "initialFor": {
+              "guest": 10
+            }
+          },
+          {
+            "id": "target",
+            "type": "character",
+            "description": "d",
+            "initial": "guest"
+          },
+          {
+            "id": "rival",
+            "type": "character",
             "description": "d"
+          }
+        ],
+        "openings": [
+          {
+            "id": "o",
+            "set": {
+              "state.trust.guest": 70,
+              "characters.zed.nerve": 3
+            }
           }
         ]
       }
@@ -33,98 +74,279 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
+          "id": "you",
           "name": "Pat",
           "description": "Pat."
         },
         {
-          "id": "j",
+          "id": "jo",
           "name": "Jo",
-          "description": "A stranger.",
+          "description": "Jo.",
           "variables": [
             {
-              "id": "jo_mood",
+              "id": "mood",
               "type": "string",
-              "initial": "wary",
-              "description": "travels with Jo"
+              "description": "d",
+              "initial": "wary"
+            }
+          ],
+          "entries": [
+            {
+              "id": "past",
+              "text": "past",
+              "knownBy": "everyone"
             }
           ]
+        },
+        {
+          "id": "guest",
+          "name": "Kim",
+          "description": "Kim."
         }
-      ],
-      "players": [
-        "p"
       ]
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "Who's there?"
-          }
-        ]
+        "from": "system",
+        "opening": "o",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ],
+          "state.trust.guest": 60,
+          "characters.zed.nerve": 2,
+          "state.rival": "jo"
+        }
       },
       {
         "id": "2",
         "parent": "1",
-        "from": "model",
-        "char": "a",
+        "from": "player",
+        "char": "you",
         "content": [
           {
-            "speaker": "j",
+            "speaker": "guest",
+            "text": "Look here."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "model",
+        "char": "jo",
+        "content": [
+          {
             "text": "Just me."
           }
         ],
-        "changes": [
+        "set": {
+          "scene.present": [
+            "jo",
+            "you",
+            "ann"
+          ]
+        }
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "model",
+        "char": "jo",
+        "content": [
           {
-            "by": "model",
-            "set": {
-              "scene.present": [
-                "j",
-                "p",
-                "a"
-              ]
-            }
+            "text": "Bye."
           }
-        ]
+        ],
+        "set": {
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "state.trust.jo": 40
+        }
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "player",
+        "char": "guest",
+        "content": [
+          {
+            "text": "I'm here."
+          }
+        ],
+        "set": {
+          "scene.players": [
+            "you",
+            "guest"
+          ]
+        }
+      },
+      {
+        "id": "3b",
+        "parent": "2",
+        "from": "system",
+        "set": {
+          "scene.players": [
+            "you",
+            "jo"
+          ],
+          "scene.present": [
+            "you",
+            "ann",
+            "zed",
+            "jo"
+          ],
+          "state.trust.jo": 45
+        }
+      },
+      {
+        "id": "3c",
+        "parent": "2",
+        "from": "system",
+        "set": {
+          "scene.present": [
+            "ann",
+            "guest"
+          ]
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "state",
-      "at": "1",
-      "expect": {
-        "scene.present": [
-          "p",
-          "a"
-        ],
-        "state.trust.j": 50,
-        "state.j.jo_mood": "wary"
-      }
-    },
-    {
-      "type": "state",
-      "name": "present after a change adds Jo, in cast order",
-      "at": "2",
-      "expect": {
-        "scene.present": [
-          "p",
-          "a",
-          "j"
-        ]
-      }
-    },
-    {
       "type": "check",
       "expect": {
         "codes": []
       }
+    },
+    {
+      "type": "state",
+      "at": "2",
+      "absent": [
+        "state.trust.guest",
+        "state.trust.jo",
+        "state.trust.zed",
+        "characters.jo.mood",
+        "characters.zed.nerve"
+      ],
+      "expect": {
+        "state.trust.ann": 50
+      }
+    },
+    {
+      "type": "state",
+      "at": "4",
+      "absent": [
+        "state.trust.guest"
+      ],
+      "expect": {
+        "scene.present": [
+          "you",
+          "ann"
+        ],
+        "state.trust.jo": 40,
+        "characters.jo.mood": "wary"
+      }
+    },
+    {
+      "type": "state",
+      "at": "3b",
+      "absent": [
+        "state.trust.guest"
+      ],
+      "expect": {
+        "state.trust.zed": 50,
+        "characters.zed.nerve": 2
+      }
+    },
+    {
+      "type": "macro",
+      "at": "2",
+      "text": "{{state.target}} | {{state.rival}}",
+      "expect": "guest | jo"
+    },
+    {
+      "type": "macro",
+      "at": "5",
+      "text": "{{state.target}} | {{state.trust}}",
+      "expect": "Kim | Pat: 50, Kim: 60, Ann: 50, Jo: 40"
+    },
+    {
+      "type": "macro",
+      "at": "3b",
+      "text": "{{state.target}} | {{state.trust}}",
+      "expect": "guest | Pat: 50, Ann: 50, Jo: 45, Zed: 50"
+    },
+    {
+      "type": "macro",
+      "at": "3c",
+      "text": "{{state.target}}",
+      "expect": "Kim"
+    },
+    {
+      "type": "knows",
+      "at": "2",
+      "character": "guest",
+      "expect": [
+        "narrator"
+      ]
+    },
+    {
+      "type": "knows",
+      "at": "5",
+      "character": "guest",
+      "expect": [
+        "ann",
+        "guest",
+        "jo",
+        "narrator",
+        "you",
+        "zed"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2",
+      "for": "ann",
+      "expect": []
+    },
+    {
+      "type": "active",
+      "at": "4",
+      "for": "ann",
+      "expect": [
+        "characters/jo/past"
+      ]
+    },
+    {
+      "type": "knows",
+      "message": "2",
+      "part": 0,
+      "expect": [
+        "ann",
+        "guest",
+        "narrator",
+        "you"
+      ]
+    },
+    {
+      "type": "condition",
+      "at": "5",
+      "expr": "hit('guest: look') && !hit('Kim: look')",
+      "expect": true,
+      "name": "the later occupant cannot change a quoted speaker's earlier name"
     }
   ]
 }

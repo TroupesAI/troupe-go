@@ -1,0 +1,68 @@
+{
+  "description": "Unknown session fields include header players, boundaries, changes and activated (Format 11, 13, 15.3).",
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "play",
+      "scenario": "s",
+      "players": [
+        "ann"
+      ],
+      "boundaries": {
+        "lines": [
+          "No blood."
+        ]
+      }
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": []
+        },
+        "changes": [
+          {
+            "by": "player",
+            "set": {
+              "state.coins": 2
+            }
+          }
+        ],
+        "activated": [
+          "ann/coins"
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ],
+        "includes": [
+          {
+            "code": "SCHEMA",
+            "at": "header/players"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "header/boundaries"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/changes"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "message:1/activated"
+          }
+        ]
+      }
+    }
+  ]
+}

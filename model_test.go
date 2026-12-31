@@ -2,6 +2,7 @@ package troupe_test
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io/fs"
 	"strings"
@@ -10,21 +11,18 @@ import (
 	"github.com/TroupesAI/troupe-go"
 )
 
-// The model marshals as the spec writes it, so a conforming document read
-// and marshaled again is the same JSON, every ext included: the spec's
-// examples, and documents setting the optional fields they leave out. A story
-// marshals as the same bytes every time.
+// Rewriting keeps the examples' JSON values, including nested extensions.
 func TestMarshalModel(t *testing.T) {
-	stories := map[string][]byte{"every field": []byte(`{"$schema":"https://x.test/s.json","troupe":"0.15","kind":"story","ext":{"a.b":1},
+	stories := map[string][]byte{"every field": []byte(`{"$schema":"https://x.test/s.json","troupe":"0.16","kind":"story","ext":{"a.b":1},
 		"characters":[{"id":"kai","name":"Kai","description":"d","examples":[[{"speaker":"player","text":"Hi.","ext":{"a.b":2}}]],"ext":{"a.b":3}}],
-		"worlds":[{"id":"w","name":"W","locations":[{"id":"l","name":"L","image":"https://x.test/l.png","ext":{"a.b":4}}],
+		"worlds":[{"id":"w","name":"W","locations":[{"id":"l","name":"L","image":"data:image/png;base64,AA==","ext":{"a.b":4}}],
 			"variables":[{"id":"rain","type":"bool","description":"d"}],"ext":{"a.b":5}}],
 		"scenarios":[{"id":"s","name":"S","tagline":"T","mode":"narrator","narratorName":"the Chorus","worlds":["w"],
 			"cast":[{"character":"kai","player":true,"spoiler":true,"ext":{"a.b":6}}],
 			"openings":[{"id":"o","name":"O","content":[{"text":"x","knownBy":["kai"],"ext":{"a.b":7}},
-				{"type":"image","src":"https://x.test/o.png","alt":"A","ext":{"a.b":12}}],"ext":{"a.b":8}}],
-			"entries":[{"id":"e","text":"t","title":"E","retrievable":true,"scanDepth":2,"once":true,"disabled":true,"ext":{"a.b":9}}],
-			"variables":[{"id":"v","type":"bool","description":"d","ext":{"a.b":10}}],"ext":{"a.b":11}},
+				{"type":"image","src":"data:image/png;base64,AA==","alt":"A","ext":{"a.b":12}}],"ext":{"a.b":8}}],
+			"entries":[{"id":"e","text":"t","title":"E","retrievable":true,"chance":0.1,"disabled":false,"ext":{"a.b":9}}],
+			"variables":[{"id":"v","type":"bool","description":"d","by":[],"ext":{"a.b":10}}],"ext":{"a.b":11}},
 			{"id":"empty","worlds":[]}]}`)}
 	for _, name := range []string{"elena.troupe.json", "mira.troupe.json", "lantern-heist/story.json"} {
 		data, err := fs.ReadFile(spec, "examples/"+name)
@@ -34,7 +32,7 @@ func TestMarshalModel(t *testing.T) {
 		stories[name] = data
 	}
 	for name, data := range stories {
-		st, diags, err := troupe.ReadPackageStory(bytes.NewReader(data), []string{"cover.webp", "elena.webp", "kai.webp"})
+		st, diags, err := troupe.ReadPackageStory(bytes.NewReader(data), []string{"cover.webp", "elena.webp", "kai.webp", "kai-guard.webp"})
 		if err != nil || diags != nil {
 			t.Fatal(name, err, diags)
 		}
@@ -53,16 +51,16 @@ func TestMarshalModel(t *testing.T) {
 		}
 	}
 
-	example, err := fs.ReadFile(spec, "examples/lantern-heist/sessions/heist.troupe-session.jsonl")
+	example, err := fs.ReadFile(spec, "examples/lantern-heist/session.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, data := range map[string][]byte{
 		"the example session": example,
-		"every field": []byte(`{"$schema":"https://x.test/h.json","troupe":"0.15","kind":"session","name":"N","story":"abc","boundaries":{"lines":["a"],"veils":["b"],"ext":{"a.b":1}},"scenario":"s","worlds":[{"id":"x","name":"X"}],"ext":{"a.b":2}}
-{"id":"1","from":"player","content":[{"text":"x","ext":{"a.b":3}}],"changes":[{"by":"player","set":{"state.v":true},"ext":{"a.b":4}}],"hidden":true,"ext":{"a.b":5}}`),
+		"every field": []byte(`{"$schema":"https://x.test/h.json","troupe":"0.16","kind":"session","id":"run","name":"N","story":{"id":"abc","name":"A","version":"First"},"note":"n","scenario":"s","worlds":[{"id":"x","name":"X"}],"ext":{"a.b":2}}
+{"id":"1","from":"player","content":[{"text":"x","ext":{"a.b":3}}],"set":{"scene.location":"","scene.present":[],"scene.players":[],"state.v":true},"drop":["session/b"],"hidden":true,"ext":{"a.b":5}}`),
 	} {
-		s, diags, err := troupe.ReadSession(bytes.NewReader(data))
+		s, diags, err := troupe.ReadPackageSession(bytes.NewReader(data), []string{"kai-guard.webp", "elena.webp", "kai.webp", "cover.webp"})
 		if err != nil || diags != nil {
 			t.Fatal(name, err, diags)
 		}
@@ -76,6 +74,15 @@ func TestMarshalModel(t *testing.T) {
 				out, _ := json.Marshal(v)
 				t.Errorf("%s, line %d marshals as %s: %v", name, i+1, out, err)
 			}
+		}
+	}
+}
+
+func TestMarshalStoryInvalidExtension(t *testing.T) {
+	for _, ext := range []string{`{"private":1e999}`, `{"x":"\uprivate"}`} {
+		st := troupe.Story{Ext: jsontext.Value(ext)}
+		if _, err := st.MarshalJSON(); err == nil || strings.Contains(err.Error(), "priv") {
+			t.Errorf("invalid extension: %v", err)
 		}
 	}
 }

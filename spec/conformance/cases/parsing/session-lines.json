@@ -1,0 +1,287 @@
+{
+  "description": "Session IDs, story references, notes, roots, messages, audiences and drops (Format 2.3, 2.4, 8.5, 11, 11.1, 11.3).",
+  "tests": [
+    {
+      "type": "parse",
+      "name": "a missing session ID",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"scenario\":\"s\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a missing scenario ID",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an empty story reference",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\",\"story\":{}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a single story reference field suffices",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"Play_2-1\",\"scenario\":\"s\",\"story\":{\"name\":\"A story\"}}\n",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an empty note",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\",\"note\":\"\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a root without set",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a root without scene.location",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.players\":[],\"scene.present\":[]}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a root without scene.players",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[]}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a root without scene.present",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.players\":[]}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an opening on a child",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"opening\":\"o\",\"content\":[{\"text\":\"x\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an opening root is a system message",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"opening\":\"o\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an opening root cannot set a default speaker",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"opening\":\"o\",\"char\":\"a\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an empty child",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\"}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "empty content",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an empty set",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"set\":{}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a player listed twice",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[\"p\",\"p\"]}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a witness listed twice",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[\"p\",\"p\"],\"scene.players\":[]}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a scene with a reserved character ID",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[\"narrator\"]}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a malformed state key in a recording",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[],\"state.a.b.c\":1}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a fractional number in a recording",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[],\"state.a\":1.5}}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an entry without an audience",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"entries\":[{\"id\":\"e\",\"text\":\"A secret.\"}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an entry with an empty audience",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"entries\":[{\"id\":\"e\",\"text\":\"A secret.\",\"knownBy\":[]}]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a drop without an owner kind",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"drop\":[\"ann/note\"]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a drop with an unknown owner kind",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"drop\":[\"players/ann/note\"]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a drop naming the same entry twice",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]}}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"drop\":[\"session/note\",\"session/note\"]}\n",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a model root and a system reply",
+      "kind": "session",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"model\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hello.\"}]}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"content\":[{\"text\":\"You rolled a six.\"}]}\n",
+      "expect": {
+        "codes": []
+      }
+    }
+  ]
+}

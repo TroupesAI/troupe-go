@@ -1,5 +1,5 @@
 {
-  "description": "Format 1.4's story: valid, without mechanics; the scenario's default cast is one seat and every story character (Format 1.4, 6.1)",
+  "description": "The story in Format 1.4 uses the default cast.",
   "storyFile": "../../../examples/elena.troupe.json",
   "tests": [
     {
@@ -9,12 +9,23 @@
       }
     },
     {
-      "type": "state",
-      "name": "the default cast: the unfilled seat is left out, so Elena alone is present",
+      "type": "root",
+      "opening": "late",
+      "players": [],
       "expect": {
-        "scene.present": [
-          "elena"
-        ]
+        "content": [
+          {
+            "speaker": "elena",
+            "text": "You're late. Sit down, and don't touch the maps."
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "elena"
+          ],
+          "scene.players": []
+        }
       }
     }
   ]

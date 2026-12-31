@@ -1,28 +1,27 @@
 {
-  "description": "Macro resolution and rendering (Format 9): undeclared variables are left as written, while absent keys, paths below non-maps and owners not in use render as nothing; map keys in declared order and cast order for characters",
+  "description": "Only character references, cast keys and the scene render IDs as names. Labels take priority, even for no one, and remain literal. Lists keep their order (Format 8.1, 8.3, 9).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann."
       },
       {
-        "id": "b",
+        "id": "bea",
         "name": "Bea",
         "description": "Bea."
-      },
+      }
+    ],
+    "worlds": [
       {
-        "id": "zed",
-        "name": "Zed",
-        "description": "Not in the cast.",
-        "variables": [
+        "id": "w",
+        "name": "W",
+        "locations": [
           {
-            "id": "mood",
-            "type": "string",
-            "initial": "calm",
-            "description": "d"
+            "id": "bea",
+            "name": "Boathouse"
           }
         ]
       }
@@ -30,43 +29,134 @@
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
+        "variables": [
           {
-            "character": "a"
+            "id": "alarm",
+            "type": "bool",
+            "description": "d",
+            "labels": {
+              "false": "quiet"
+            }
           },
           {
-            "character": "b"
-          }
-        ],
-        "variables": [
+            "id": "ok",
+            "type": "bool",
+            "description": "d",
+            "initial": true
+          },
+          {
+            "id": "debt",
+            "type": "int",
+            "description": "d",
+            "initial": -1200
+          },
+          {
+            "id": "plan",
+            "type": "enum",
+            "description": "d",
+            "values": [
+              "sneak",
+              "storm"
+            ],
+            "labels": {
+              "sneak": "{{char}} slips in"
+            }
+          },
+          {
+            "id": "tools",
+            "type": "set",
+            "description": "d",
+            "values": [
+              "rope",
+              "torch"
+            ],
+            "labels": {
+              "rope": "a coil of rope"
+            },
+            "initial": [
+              "torch",
+              "rope"
+            ]
+          },
+          {
+            "id": "empty",
+            "type": "set",
+            "description": "d"
+          },
+          {
+            "id": "word",
+            "type": "string",
+            "description": "d",
+            "initial": "bea"
+          },
+          {
+            "id": "words",
+            "type": "set",
+            "description": "d",
+            "initial": [
+              "ann",
+              "bea"
+            ]
+          },
+          {
+            "id": "lamps",
+            "type": "bool",
+            "description": "d",
+            "per": "*",
+            "initial": {
+              "hall": true
+            },
+            "labels": {
+              "true": "lit"
+            }
+          },
+          {
+            "id": "finds",
+            "type": "set",
+            "description": "d",
+            "labels": {
+              "shell": "a shell"
+            },
+            "initial": [
+              "shell"
+            ]
+          },
+          {
+            "id": "suspect",
+            "type": "character",
+            "description": "d",
+            "initial": "bea"
+          },
+          {
+            "id": "leader",
+            "type": "character",
+            "description": "d",
+            "initial": "bea",
+            "labels": {
+              "bea": "the captain"
+            }
+          },
+          {
+            "id": "nobody",
+            "type": "character",
+            "description": "d"
+          },
+          {
+            "id": "holder",
+            "type": "character",
+            "description": "d",
+            "labels": {
+              "": "no one"
+            }
+          },
           {
             "id": "trust",
             "type": "int",
+            "description": "d",
             "per": "cast",
-            "description": "d"
-          },
-          {
-            "id": "rep",
-            "type": "int",
-            "per": [
-              "watch",
-              "guild",
-              "crown"
-            ],
-            "description": "d"
-          },
-          {
-            "id": "inv",
-            "type": "int",
-            "per": "*",
-            "description": "d"
-          },
-          {
-            "id": "hp",
-            "type": "int",
-            "initial": 5,
-            "description": "d"
+            "initialFor": {
+              "bea": 5
+            }
           }
         ]
       }
@@ -75,77 +165,88 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
+          "id": "you",
           "name": "Pat",
           "description": "Pat."
         }
-      ],
-      "players": [
-        "p"
       ]
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "x"
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.trust.b": 40,
-              "state.trust.a": 90,
-              "state.rep.crown": 3,
-              "state.rep.watch": 1
-            }
-          }
-        ]
+        "from": "system",
+        "set": {
+          "scene.location": "bea",
+          "scene.present": [
+            "bea",
+            "you"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "macro",
-      "name": "elsewhere {{char}} is the character the text is used for, or the narrator",
-      "narrator": true,
-      "text": "{{char}}",
-      "expect": "the narrator"
-    },
-    {
-      "type": "macro",
-      "name": "undeclared: left as written",
-      "at": "1",
-      "owner": "s",
-      "text": "[{{state.nothing_here}}] [{{own.nope}}]",
-      "expect": "[{{state.nothing_here}}] [{{own.nope}}]"
-    },
-    {
-      "type": "macro",
-      "name": "declared but nothing to render: an absent key of a \"*\" map, a path below a non-map, an owner not in use",
-      "at": "1",
-      "text": "[{{state.inv.lamp}}] [{{state.hp.x}}] [{{state.zed.mood}}]",
-      "expect": "[] [] []"
-    },
-    {
-      "type": "macro",
-      "name": "character keys in cast order, by name; list keys in declared order, whatever order the changes used",
-      "at": "1",
-      "text": "{{state.trust}} | {{state.rep}}",
-      "expect": "Pat: 0, Ann: 90, Bea: 40 | watch: 1, guild: 0, crown: 3"
-    },
-    {
       "type": "check",
       "expect": {
         "codes": []
       }
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{state.alarm}}, {{state.ok}}, {{state.debt}}",
+      "expect": "quiet, true, -1200"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "for": "ann",
+      "text": "{{state.plan}} | {{state.tools}} | [{{state.empty}}]",
+      "expect": "{{char}} slips in | torch, a coil of rope | []"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{state.word}} | {{state.words}}",
+      "expect": "bea | ann, bea"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{state.lamps}} | {{state.finds}}",
+      "expect": "hall: lit | a shell"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{state.suspect}} | {{state.leader}} | [{{state.nobody}}] | {{state.holder}}",
+      "expect": "Bea | the captain | [] | no one"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{scene.location}} | {{scene.present}} | {{scene.players}}",
+      "expect": "Boathouse | Bea, Pat | Pat"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{state.trust}}",
+      "expect": "Pat: 0, Ann: 0, Bea: 5"
+    },
+    {
+      "type": "condition",
+      "at": "1",
+      "expr": "state.leader == 'bea' && state.nobody == '' && state.word == state.suspect",
+      "expect": true
     }
   ]
 }

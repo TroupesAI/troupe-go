@@ -1,0 +1,251 @@
+{
+  "description": "Names, keys and absent values in conditions (Format 8.2, 8.3, 10.2). Runtime errors propagate unless the other operand decides the result.",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "zed",
+        "name": "Zed",
+        "description": "Not in the cast.",
+        "variables": [
+          {
+            "id": "mood",
+            "type": "string",
+            "initial": "calm",
+            "description": "d"
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "cast": [
+          {
+            "seat": "you"
+          }
+        ],
+        "variables": [
+          {
+            "id": "order",
+            "type": "int",
+            "per": "*",
+            "initial": {
+              "alpha": 1,
+              "zeta": 1,
+              "char": 7,
+              "player": 8
+            },
+            "description": "d"
+          },
+          {
+            "id": "bell",
+            "type": "int",
+            "initial": 7,
+            "description": "d"
+          },
+          {
+            "id": "trust",
+            "type": "int",
+            "description": "d",
+            "per": "cast"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "condition",
+      "name": "namespaces have no value",
+      "expr": "state == state",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "size(scene) > 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "characters.zed == characters.zed",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "only keyed variables take keys",
+      "expr": "state['bell'] == 7",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "characters['zed'].mood == 'calm'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "state.bell['a'] == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "only char and player are computed keys",
+      "expr": "state.order[scene.location] == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "state.order.alpha['x'] == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "literal char and player keys must be quoted",
+      "expr": "state.order.char == 7",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "state.order.player == 8",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "state.order['char'] == 7 && state.order[\"player\"] == 8",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "1 in state.order",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "state.order == state.order",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "state.order.alpha == state.order['zeta'] && ('alpha') in (state.order)",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "state.order.missing == 0 && !('missing' in state.order)",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "before play the only seat is empty",
+      "expr": "player == '' && size(scene.players) == 0 && size(state.trust) == 0",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a vacant seat has no cast key",
+      "expr": "state.trust.you == 0",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "the narrator has no cast key",
+      "expr": "!(state.trust[char] == 0)",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "without a player there is no key to look up",
+      "expr": "state.order[player] == 0",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "a variable outside use",
+      "expr": "characters.zed.mood == 'calm'",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "negating a runtime error is still an error",
+      "expr": "!(characters.zed.mood == 'calm')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "expr": "characters.zed.mood == 'calm' || true",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "true || characters.zed.mood == 'calm'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "!(characters.zed.mood == 'calm' && false)",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "!(false && characters.zed.mood == 'calm')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "!(characters.zed.mood == 'calm' || false)",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "boolean operators never absorb a check error",
+      "expr": "true || state.missing == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "self": "session",
+      "expr": "own.bell == 7",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "without a session there is no history",
+      "expr": "hit('Kai')",
+      "expect": false
+    }
+  ]
+}

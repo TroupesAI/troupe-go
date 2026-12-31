@@ -1,0 +1,148 @@
+{
+  "description": "The recorded scene and witnesses survive the removal of the original scenario. Only recorded characters and the header's worlds stay in use (Format 11.5, 11.6).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann.",
+        "entries": [
+          {
+            "id": "past",
+            "text": "past"
+          }
+        ]
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea.",
+        "entries": [
+          {
+            "id": "past",
+            "text": "past"
+          }
+        ]
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w",
+        "name": "W",
+        "entries": [
+          {
+            "id": "lore",
+            "text": "lore"
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "t"
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        }
+      ],
+      "worlds": [
+        {
+          "id": "pack",
+          "name": "Pack",
+          "entries": [
+            {
+              "id": "lore",
+              "text": "lore"
+            }
+          ]
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Hi."
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Hello."
+          }
+        ],
+        "set": {
+          "scene.present": [
+            "ann"
+          ]
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "state",
+      "at": "2",
+      "expect": {
+        "scene.present": [
+          "ann"
+        ],
+        "scene.players": [
+          "you"
+        ]
+      }
+    },
+    {
+      "type": "knows",
+      "message": "2",
+      "part": 0,
+      "expect": [
+        "ann",
+        "narrator"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2",
+      "expect": [
+        "characters/ann/past",
+        "worlds/pack/lore"
+      ]
+    }
+  ]
+}

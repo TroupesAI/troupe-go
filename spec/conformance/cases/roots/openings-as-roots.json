@@ -1,126 +1,171 @@
 {
-  "description": "Openings are roots (Format 6.3, 11.1): each opening played is a root that records its opening's set; opening, round and state belong to the path's root",
-  "storyFile": "../../../examples/lantern-heist/story.json",
+  "description": "Opening choices and media descriptions resolve once against the final state. Empty text stays, empty alt disappears. A location can come from an unused world (Format 2.2, 6.3, 8.6, 9, 11.1, 12.2).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w",
+        "name": "World",
+        "locations": [
+          {
+            "id": "hall",
+            "name": "The Hall"
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "variables": [
+          {
+            "id": "bell",
+            "type": "int",
+            "description": "d",
+            "initial": 6,
+            "by": [
+              "player"
+            ]
+          },
+          {
+            "id": "mood",
+            "type": "string",
+            "description": "d",
+            "initial": "{{player}}"
+          }
+        ],
+        "worlds": [],
+        "openings": [
+          {
+            "id": "hall",
+            "set": {
+              "scene.location": "hall",
+              "scene.present": [
+                "ann"
+              ],
+              "state.bell": 7
+            },
+            "content": [
+              {
+                "speaker": "ann",
+                "text": "{{char}} sees {{scene.present}} in {{scene.location}} at bell {{state.bell}}.",
+                "knownBy": [
+                  "ann"
+                ],
+                "ext": {
+                  "org.example.style": "small"
+                }
+              },
+              {
+                "speaker": "you",
+                "text": "{{char}} picks {{random::Rain::bell {{state.bell}}}}. \\{{char}} {{state.mood}}."
+              },
+              {
+                "text": "{{char}} waits."
+              },
+              {
+                "text": "{{// comment}}"
+              },
+              {
+                "type": "audio",
+                "src": "data:audio/mpeg;base64,AA==",
+                "alt": "{{char}} warns {{player}} at bell {{state.bell}}.",
+                "speaker": "ann",
+                "knownBy": [
+                  "you"
+                ]
+              },
+              {
+                "type": "video",
+                "src": "data:video/webm;base64,+/8=",
+                "alt": "{{// no description}}"
+              }
+            ]
+          },
+          {
+            "id": "quiet",
+            "name": "A quiet start"
+          }
+        ]
+      }
+    ]
+  },
   "session": {
     "header": {
       "kind": "session",
-      "scenario": "heist",
+      "id": "x1",
+      "scenario": "s",
       "characters": [
         {
-          "id": "mara",
-          "name": "Mara",
-          "description": "A retired smuggler with a debt to settle."
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        },
+        {
+          "id": "quin",
+          "name": "Quin",
+          "description": "Quin."
         }
-      ],
-      "players": [
-        "mara"
       ]
     },
     "messages": [
       {
         "id": "1",
         "from": "system",
+        "opening": "hall",
+        "set": {
+          "scene.location": "hall",
+          "scene.present": [
+            "ann",
+            "you",
+            "quin"
+          ],
+          "scene.players": [
+            "you",
+            "quin"
+          ],
+          "state.bell": 8
+        },
         "content": [
           {
-            "text": "Rain hammers the slate roofs above the Duke's manor."
+            "speaker": "ann",
+            "text": "Ann sees Ann, Pat, Quin in The Hall at bell 8.",
+            "knownBy": [
+              "ann"
+            ],
+            "ext": {
+              "org.example.style": "small"
+            }
           },
           {
-            "speaker": "elena",
-            "text": "*Elena unrolls a soaked map.* Two guards on the east stair. We go at the eighth bell."
+            "speaker": "you",
+            "text": "Pat picks bell 8. {{char}} {{player}}."
           },
           {
-            "speaker": "kai",
-            "text": "Or we go now, while they're drunk. *He grins at {{player}}.* Your call, boss."
-          }
-        ],
-        "changes": [
-          {
-            "by": "opening",
-            "set": {
-              "scene.location": "rooftops"
-            }
-          }
-        ],
-        "opening": "rooftop_briefing"
-      },
-      {
-        "id": "2",
-        "parent": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "mara",
-            "text": "We wait for the eighth bell. Kai, you take the east stair."
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.approach": "quiet"
-            }
-          }
-        ]
-      },
-      {
-        "id": "4",
-        "parent": "2",
-        "from": "model",
-        "char": "kai",
-        "content": [
-          {
-            "text": "The seventh bell rolls across the harbor."
-          }
-        ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.bell": 7,
-              "state.trust.kai": 50
-            }
-          }
-        ]
-      },
-      {
-        "id": "c1",
-        "from": "system",
-        "content": [
-          {
-            "text": "Water laps at your knees. The vault door has slammed shut behind you, and Kai is nowhere to be seen."
+            "text": "{{char}} waits."
           },
           {
-            "speaker": "elena",
-            "text": "He was supposed to hold that door. *She doesn't look surprised.*"
-          }
-        ],
-        "changes": [
+            "text": ""
+          },
           {
-            "by": "opening",
-            "set": {
-              "scene.location": "vault",
-              "state.bell": 11
-            }
-          }
-        ],
-        "opening": "caught"
-      },
-      {
-        "id": "c2",
-        "parent": "c1",
-        "from": "player",
-        "content": [
+            "type": "audio",
+            "src": "data:audio/mpeg;base64,AA==",
+            "alt": "Ann warns Pat at bell 8.",
+            "speaker": "ann",
+            "knownBy": [
+              "you"
+            ]
+          },
           {
-            "speaker": "mara",
-            "text": "Where is he?"
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.approach": "loud"
-            }
+            "type": "video",
+            "src": "data:video/webm;base64,+/8="
           }
         ]
       }
@@ -128,56 +173,164 @@
   },
   "tests": [
     {
-      "type": "state",
-      "name": "the second root starts in the vault at the eleventh bell, with the whole cast present",
-      "at": "c1",
-      "expect": {
-        "scene.location": "vault",
-        "state.bell": 11,
-        "scene.present": [
-          "mara",
-          "elena",
-          "kai"
-        ],
-        "state.approach": "quiet",
-        "state.trust.kai": 40
-      }
-    },
-    {
-      "type": "state",
-      "at": "c2",
-      "expect": {
-        "state.approach": "loud"
-      }
-    },
-    {
-      "type": "state",
-      "name": "the first root's path is untouched",
-      "at": "4",
-      "expect": {
-        "scene.location": "rooftops",
-        "state.bell": 7,
-        "state.approach": "quiet",
-        "state.trust.kai": 50
-      }
-    },
-    {
-      "type": "cel",
-      "at": "c2",
-      "expr": "opening == 'caught' && round == 1 && state.bell == 11",
-      "expect": true
-    },
-    {
-      "type": "cel",
-      "at": "2",
-      "expr": "opening == 'rooftop_briefing' && round == 1 && state.bell == 6",
-      "expect": true
-    },
-    {
       "type": "check",
       "expect": {
         "codes": []
       }
+    },
+    {
+      "type": "root",
+      "opening": "hall",
+      "players": [
+        "you",
+        "quin"
+      ],
+      "name": "opening value without a player choice",
+      "draws": [
+        0
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "hall",
+          "scene.present": [
+            "ann",
+            "you",
+            "quin"
+          ],
+          "scene.players": [
+            "you",
+            "quin"
+          ],
+          "state.bell": 7
+        },
+        "content": [
+          {
+            "speaker": "ann",
+            "text": "Ann sees Ann, Pat, Quin in The Hall at bell 7.",
+            "knownBy": [
+              "ann"
+            ],
+            "ext": {
+              "org.example.style": "small"
+            }
+          },
+          {
+            "speaker": "you",
+            "text": "Pat picks Rain. {{char}} {{player}}."
+          },
+          {
+            "text": "{{char}} waits."
+          },
+          {
+            "text": ""
+          },
+          {
+            "type": "audio",
+            "src": "data:audio/mpeg;base64,AA==",
+            "alt": "Ann warns Pat at bell 7.",
+            "speaker": "ann",
+            "knownBy": [
+              "you"
+            ]
+          },
+          {
+            "type": "video",
+            "src": "data:video/webm;base64,+/8="
+          }
+        ]
+      }
+    },
+    {
+      "type": "root",
+      "opening": "hall",
+      "players": [
+        "you",
+        "quin"
+      ],
+      "set": {
+        "state.bell": 8
+      },
+      "name": "the player overrides the opening",
+      "draws": [
+        1
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "hall",
+          "scene.present": [
+            "ann",
+            "you",
+            "quin"
+          ],
+          "scene.players": [
+            "you",
+            "quin"
+          ],
+          "state.bell": 8
+        },
+        "content": [
+          {
+            "speaker": "ann",
+            "text": "Ann sees Ann, Pat, Quin in The Hall at bell 8.",
+            "knownBy": [
+              "ann"
+            ],
+            "ext": {
+              "org.example.style": "small"
+            }
+          },
+          {
+            "speaker": "you",
+            "text": "Pat picks bell 8. {{char}} {{player}}."
+          },
+          {
+            "text": "{{char}} waits."
+          },
+          {
+            "text": ""
+          },
+          {
+            "type": "audio",
+            "src": "data:audio/mpeg;base64,AA==",
+            "alt": "Ann warns Pat at bell 8.",
+            "speaker": "ann",
+            "knownBy": [
+              "you"
+            ]
+          },
+          {
+            "type": "video",
+            "src": "data:video/webm;base64,+/8="
+          }
+        ]
+      }
+    },
+    {
+      "type": "root",
+      "opening": "quiet",
+      "players": [
+        "you"
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      }
+    },
+    {
+      "type": "macro",
+      "part": {
+        "message": "1",
+        "index": 1
+      },
+      "expect": "Pat picks bell 8. {{char}} {{player}}."
     }
   ]
 }

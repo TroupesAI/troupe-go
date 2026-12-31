@@ -1,12 +1,12 @@
 {
-  "description": "Expressions type-check once for each scenario, against its variables and with the expressions in use in it, and an expression in use in no scenario against no scenario variables (Format 6.4, 10.2): a character's condition reading a variable only one of the scenarios that cast her declares is CEL_ERROR, as is a world's that no scenario uses, while the scenario's own condition is valid",
+  "description": "Only characters and worlds can use own. They cannot read a scenario variable even if every scenario in the story declares it (Format 8.2, 9, 10.2).",
   "story": {
     "kind": "story",
     "characters": [
       {
         "id": "a",
         "name": "Ann",
-        "description": "Ann.",
+        "description": "Alarm {{state.alarm}}.",
         "entries": [
           {
             "id": "e",
@@ -33,7 +33,8 @@
             "when": "own.tide > 0 || state.alarm",
             "text": "The tide rises."
           }
-        ]
+        ],
+        "description": "Tide {{worlds.w.tide}}."
       }
     ],
     "scenarios": [
@@ -52,12 +53,14 @@
             "id": "g",
             "when": "state.alarm",
             "text": "The alarm rings."
+          },
+          {
+            "id": "h",
+            "when": "own.alarm",
+            "text": "No own here."
           }
-        ]
-      },
-      {
-        "id": "s2",
-        "worlds": []
+        ],
+        "premise": "Alarm {{own.alarm}}."
       }
     ]
   },
@@ -66,16 +69,33 @@
       "type": "check",
       "expect": {
         "codes": [
-          "CEL_ERROR"
+          "CONDITION_ERROR",
+          "INVALID_MACRO"
         ],
         "includes": [
           {
-            "code": "CEL_ERROR",
+            "code": "CONDITION_ERROR",
             "at": "/characters/0/entries/0/when"
           },
           {
-            "code": "CEL_ERROR",
+            "code": "CONDITION_ERROR",
             "at": "/worlds/0/entries/0/when"
+          },
+          {
+            "code": "CONDITION_ERROR",
+            "at": "/scenarios/0/entries/1/when"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/characters/0/description"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/worlds/0/description"
+          },
+          {
+            "code": "INVALID_MACRO",
+            "at": "/scenarios/0/premise"
           }
         ]
       }

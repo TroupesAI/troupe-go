@@ -1,5 +1,5 @@
 {
-  "description": "Duplicate IDs (Format 2.3, 15.3): characters, worlds and scenarios share one namespace; locations are unique across worlds; openings within a scenario; variables within an owner. A cast names each character once and worlds lists each world once. An entry and a variable of one owner may share an ID",
+  "description": "Characters, worlds, scenarios and seats share a namespace (Format 2.3, 15.3). A cast cannot repeat a character or seat. A scenario cannot repeat a world or opening ID. Locations are unique across worlds and variables within an owner.",
   "story": {
     "kind": "story",
     "characters": [
@@ -88,13 +88,27 @@
       {
         "id": "t",
         "cast": [
-          {},
+          {
+            "seat": "guest"
+          },
           {
             "character": "kai"
           },
           {
             "character": "kai",
             "player": true
+          },
+          {
+            "seat": "guest"
+          },
+          {
+            "seat": "w1"
+          },
+          {
+            "seat": "s"
+          },
+          {
+            "seat": "kai"
           }
         ],
         "worlds": [
@@ -135,6 +149,22 @@
           {
             "code": "DUPLICATE_ID",
             "at": "/characters/1/variables/1/id"
+          },
+          {
+            "code": "DUPLICATE_ID",
+            "at": "/scenarios/1/cast/3/seat"
+          },
+          {
+            "code": "DUPLICATE_ID",
+            "at": "/scenarios/1/cast/4/seat"
+          },
+          {
+            "code": "DUPLICATE_ID",
+            "at": "/scenarios/1/cast/5/seat"
+          },
+          {
+            "code": "DUPLICATE_ID",
+            "at": "/scenarios/1/cast/6/seat"
           }
         ]
       }

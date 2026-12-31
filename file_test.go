@@ -1,6 +1,7 @@
 package troupe_test
 
 import (
+	"errors"
 	"io"
 	"reflect"
 	"slices"
@@ -15,21 +16,26 @@ import (
 // schema can hold.
 func TestFileFields(t *testing.T) {
 	st := &troupe.Story{
-		Cover:      "https://x.test/cover.png",
-		Characters: []troupe.Character{{}, {Avatar: "images/kai.png"}},
+		Cover:      "cover.png",
+		Characters: []troupe.Character{{}, {Avatar: "images/kai.png", Images: []troupe.Image{{Src: "images/guard.png"}}}},
 		Worlds: []troupe.World{{Locations: []troupe.Location{
 			{Image: "data:image/gif;base64,R0lG"}, {Image: "data:text/plain;base64,R0lG"}, {Image: "https://x.test/a b.png"},
 		}}},
 		Scenarios: []troupe.Scenario{{Openings: []troupe.Opening{{Content: []troupe.Part{
 			{Text: "Hi."},
 			{Type: "image", Src: "map.webp"},
+			{Type: "video", Src: "clip.WEBM"},
+			{Type: "audio", Src: "data:audio/mpeg;base64,R0lG"},
 		}}}}},
 	}
 	want := []troupe.FileField{
-		{Pointer: "/cover", URL: "https://x.test/cover.png"},
+		{Pointer: "/cover", Path: "cover.png"},
 		{Pointer: "/characters/1/avatar", Path: "images/kai.png"},
+		{Pointer: "/characters/1/images/0/src", Path: "images/guard.png"},
 		{Pointer: "/worlds/0/locations/0/image", MediaType: "image/gif", Data: []byte("GIF")},
 		{Pointer: "/scenarios/0/openings/0/content/1/src", Path: "map.webp"},
+		{Pointer: "/scenarios/0/openings/0/content/2/src", Path: "clip.WEBM"},
+		{Pointer: "/scenarios/0/openings/0/content/3/src", MediaType: "audio/mpeg", Data: []byte("GIF")},
 	}
 	if got := slices.Collect(st.FileFields()); !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -63,21 +69,22 @@ func TestReplaceFileFieldsErrors(t *testing.T) {
 // part whole, and an opening's content when no part is left, so the story
 // still conforms.
 func TestReplaceFileFieldsRemoves(t *testing.T) {
-	doc := `{"cover": "a.png", "characters": [{"id": "kai", "avatar": "b.png", "ext": {"x.y": 1}}],
+	doc := `{"cover": "a.png", "characters": [{"id": "kai", "avatar": "b.png", "images": [{"src":"guard.webp","tags":["guard"]}], "ext": {"x.y": 1}}],
  "scenarios": [{"id": "s", "openings": [
   {"id": "o", "content": [{"type": "image", "src": "c.png"}, {"type": "image", "src": "d.png"}, {"text": "Hi."}, {"type": "image", "src": "e.png"}]},
   {"id": "p", "content": [{"type": "image", "src": "f.png", "ext": {"x.y": 2}}], "ext": {}}]}]}`
 	values := map[string]string{
 		"/cover":                                "",
 		"/characters/0/avatar":                  "",
+		"/characters/0/images/0/src":            "",
 		"/scenarios/0/openings/0/content/0/src": "",
 		"/scenarios/0/openings/0/content/1/src": "",
-		"/scenarios/0/openings/0/content/3/src": "https://x.test/e.png",
+		"/scenarios/0/openings/0/content/3/src": "images/e.png",
 		"/scenarios/0/openings/1/content/0/src": "",
 	}
 	want := `{"characters": [{"id": "kai", "ext": {"x.y": 1}}],
  "scenarios": [{"id": "s", "openings": [
-  {"id": "o", "content": [{"text": "Hi."}, {"type": "image", "src": "https://x.test/e.png"}]},
+  {"id": "o", "content": [{"text": "Hi."}, {"type": "image", "src": "images/e.png"}]},
   {"id": "p", "ext": {}}]}]}`
 	got, err := troupe.ReplaceFileFields([]byte(doc), values)
 	if err != nil || string(got) != want {
@@ -86,12 +93,17 @@ func TestReplaceFileFieldsRemoves(t *testing.T) {
 }
 
 // ReplaceSessionFileFields fails for a line the session hasn't, a pointer of
-// no field on its line, and a player's or a model's message left without
-// content, which no session may hold (Format 11).
+// no field on its line, and a message left with no content or updates.
 func TestReplaceSessionFileFieldsErrors(t *testing.T) {
-	session := `{"troupe":"0.15","kind":"session","scenario":"s","characters":[{"id":"mara","name":"Mara","avatar":"a.png"}]}
-{"id":"1","from":"player","content":[{"type":"image","src":"b.png"}]}
-{"id":"2","parent":"1","from":"model","content":[{"type":"image","src":"c.png"},{"type":"image","src":"d.png"}]}
+	fail := errors.New("read failed")
+	input := io.MultiReader(strings.NewReader(`{"troupe":`), failing{fail})
+	if err := troupe.ReplaceSessionFileFields(io.Discard, input, map[int]map[string]string{1: {"/cover": "x.png"}}); !errors.Is(err, fail) {
+		t.Errorf("partial line: %v", err)
+	}
+
+	session := `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s","characters":[{"id":"mara","name":"Mara","avatar":"a.png"}]}
+{"id":"1","from":"player","set":{"scene.location":"","scene.players":[],"scene.present":[]},"content":[{"type":"image","src":"b.png"}]}
+{"id":"2","parent":"1","from":"model","content":[{"type":"image","src":"c.png"},{"type":"audio","src":"d.mp3"}]}
 `
 	for _, values := range []map[int]map[string]string{
 		{4: {"/content/0/src": ""}},
@@ -99,6 +111,7 @@ func TestReplaceSessionFileFieldsErrors(t *testing.T) {
 		{1: {"/content/0/src": ""}},
 		{2: {"/characters/0/avatar": ""}},
 		{3: {"/content/0/src": "", "/content/1/src": ""}},
+		{3: {"/content/1/src": "a.mp4"}},
 	} {
 		if err := troupe.ReplaceSessionFileFields(io.Discard, strings.NewReader(session), values); err == nil {
 			t.Errorf("%v: no error", values)

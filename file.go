@@ -1,7 +1,6 @@
 package troupe
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/json/jsontext"
@@ -11,39 +10,31 @@ import (
 	"io"
 	"iter"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// FileField is a field that holds a file, and its value: an https: URL, a
-// package path or a data: URI, whichever sets its fields (Format 12.2). A
-// data: URI's content isn't checked against its media type: readers leave
-// that to the app that shows it.
+// FileField locates a package path or an embedded file (Format 12.2).
 type FileField struct {
 	Line      int    // the session line holding the field, from 1 for its header; 0 in a story
 	Pointer   string // the field, as a JSON Pointer into its document
-	URL       string // an https: URL
 	Path      string // a package path
 	MediaType string // a data: URI's media type, such as "image/png"
 	Data      []byte // a data: URI's content, decoded
 }
 
-// FileFields yields the story's fields that hold a file: its cover, then its
-// characters' avatars, its locations' images and the image parts of its
-// openings. It decodes each data: URI as it yields it, so only one is in
-// memory at a time. In a story that fails the schema, a value of none of the
-// three forms is left out.
+// FileFields yields the story's cover, portraits, location images and
+// opening media in order. It skips invalid sources and decodes data URIs
+// one at a time.
 func (st *Story) FileFields() iter.Seq[FileField] {
 	return func(yield func(FileField) bool) {
 		fileFields(0, storySlots(st), yield)
 	}
 }
 
-// FileFields yields the session's fields that hold a file, as
-// Story.FileFields does, each with its line: its header's characters'
-// avatars and its locations' images, then its messages' image parts.
+// FileFields yields header portraits and location images, then message
+// media, as Story.FileFields does.
 func (s *Session) FileFields() iter.Seq[FileField] {
 	return func(yield func(FileField) bool) {
 		if !fileFields(1, headerSlots(&s.Header), yield) {
@@ -61,7 +52,7 @@ func (s *Session) FileFields() iter.Seq[FileField] {
 // reporting false when yield stops.
 func fileFields(line int, slots iter.Seq[slot], yield func(FileField) bool) bool {
 	for s := range slots {
-		if f, ok := fileValue(s.value); ok {
+		if f, ok := fileValue(s); ok {
 			f.Line, f.Pointer = line, s.pointer
 			if !yield(f) {
 				return false
@@ -71,18 +62,18 @@ func fileFields(line int, slots iter.Seq[slot], yield func(FileField) bool) bool
 	return true
 }
 
-// slot is a field that can hold a file, whatever its value. For an image
-// part, content is the pointer of the content holding it, and parts the
-// number of parts there.
+// A required src goes with its whole list item. The list goes too if
+// every item is removed (Format 2.2).
 type slot struct {
 	pointer, value string
-	content        string
-	parts          int
+	media          string
+	list           string
+	items          int
 }
 
 func storySlots(st *Story) iter.Seq[slot] {
 	return func(yield func(slot) bool) {
-		if !yield(slot{pointer: "/cover", value: st.Cover}) || !ownerSlots(st.Characters, st.Worlds, yield) {
+		if !yield(slot{pointer: "/cover", value: st.Cover, media: "image"}) || !ownerSlots(st.Characters, st.Worlds, yield) {
 			return
 		}
 		for i, s := range st.Scenarios {
@@ -103,17 +94,23 @@ func headerSlots(h *SessionHeader) iter.Seq[slot] {
 	}
 }
 
-// ownerSlots yields the characters' avatars and the locations' images,
+// ownerSlots yields avatars, alternate portraits and location images,
 // reporting false when yield stops.
 func ownerSlots(characters []Character, worlds []World, yield func(slot) bool) bool {
 	for i, c := range characters {
-		if !yield(slot{pointer: fmt.Sprintf("/characters/%d/avatar", i), value: c.Avatar}) {
+		if !yield(slot{pointer: fmt.Sprintf("/characters/%d/avatar", i), value: c.Avatar, media: "image"}) {
 			return false
+		}
+		for j, image := range c.Images {
+			list := fmt.Sprintf("/characters/%d/images", i)
+			if !yield(slot{pointer: fmt.Sprintf("%s/%d/src", list, j), value: image.Src, media: "image", list: list, items: len(c.Images)}) {
+				return false
+			}
 		}
 	}
 	for i, w := range worlds {
 		for j, l := range w.Locations {
-			if !yield(slot{pointer: fmt.Sprintf("/worlds/%d/locations/%d/image", i, j), value: l.Image}) {
+			if !yield(slot{pointer: fmt.Sprintf("/worlds/%d/locations/%d/image", i, j), value: l.Image, media: "image"}) {
 				return false
 			}
 		}
@@ -121,94 +118,84 @@ func ownerSlots(characters []Character, worlds []World, yield func(slot) bool) b
 	return true
 }
 
-// contentSlots yields the image parts of the content of the object at p.
 func contentSlots(p string, content []Part) iter.Seq[slot] {
 	return func(yield func(slot) bool) {
 		c := p + "/content"
 		for k, part := range content {
-			if !yield(slot{pointer: c + "/" + strconv.Itoa(k) + "/src", value: part.Src, content: c, parts: len(content)}) {
+			if part.Type != "image" && part.Type != "video" && part.Type != "audio" {
+				continue
+			}
+			if !yield(slot{pointer: c + "/" + strconv.Itoa(k) + "/src", value: part.Src, media: part.Type, list: c, items: len(content)}) {
 				return
 			}
 		}
 	}
 }
 
-var dataURI = regexp.MustCompile(`^data:(image/(?:png|jpeg|webp|avif|gif));base64,`)
-
-// fileValue reads the value of a field that holds a file, reporting false
-// when it has none of the forms of Format 12.2, as the schema judges them.
-func fileValue(v string) (FileField, bool) {
-	if schemas().image.Validate(v) != nil {
+func fileValue(s slot) (FileField, bool) {
+	if s.value == "" || schemas().media[s.media].Validate(s.value) != nil {
 		return FileField{}, false
 	}
-	switch {
-	case packagePath.MatchString(v):
-		return FileField{Path: v}, true
-	case strings.HasPrefix(v, "https://"):
-		return FileField{URL: v}, true
+	if isPackageFile(s.value) {
+		return FileField{Path: s.value}, true
 	}
-	m := dataURI.FindStringSubmatch(v)
-	data, _ := base64.StdEncoding.DecodeString(v[len(m[0]):]) // the schema's pattern is base64
-	return FileField{MediaType: m[1], Data: data}, true
+	media, payload, _ := strings.Cut(s.value[len("data:"):], ";base64,")
+	data, _ := base64.StdEncoding.DecodeString(payload)
+	return FileField{MediaType: media, Data: data}, true
 }
 
-// ReplaceFileFields returns doc, a story's JSON, with the fields that hold a
-// file at the pointers in values, as Story.FileFields gives them, set to their
-// values. A value of "" removes its field: an image part goes whole, with its
-// ext, since it can't be without its src, and an opening that loses every
-// part loses its content, so a model writes its first message (Format 6.3).
-// Every other byte is kept, so the ext of everything kept stays as written
-// (Format 13), but for the comma or whitespace that separated what is
-// removed. Its error is for doc that isn't JSON, a pointer that names no field
-// FileFields gives, or a value that isn't "" or an https: URL, a data: URI or
-// a package path as Format 12.2 allows them.
+// ReplaceFileFields replaces media sources in a story's JSON at the
+// pointers Story.FileFields gives. An empty value removes the field, or
+// the whole portrait or media part when it requires the field. An empty
+// images or content list is omitted (Format 2.2). All other bytes apart
+// from separators are preserved, including opaque data (Format 13).
 func ReplaceFileFields(doc []byte, values map[string]string) ([]byte, error) {
+	if len(doc) > maxStorySize {
+		return nil, errSize
+	}
 	var st Story
 	if json.Unmarshal(doc, &st, lenient) != nil {
 		return nil, errors.New("troupe: the document isn't one JSON value")
 	}
-	out, err := replaceFileFields(doc, storySlots(&st), values, func() (bool, error) { return true, nil })
+	out, err := replaceFileFields(doc, storySlots(&st), values, true)
 	if err != nil {
 		return nil, fmt.Errorf("troupe: %w", err)
 	}
 	return out, nil
 }
 
-// ReplaceSessionFileFields writes the session read from r to w, with its
-// fields that hold a file set as ReplaceFileFields sets a story's: values
-// gives, by line, the values for that line's fields at their pointers, as
-// Session.FileFields gives them. A message that loses every part keeps an
-// empty content, which only a system message may have (Format 11): a root
-// whose opening loses every part as well, since a root holds its opening's
-// content (Format 11.1, 11.4). Every other line, and every line's ending, is
-// written as read. It holds one line
-// in memory at a time. Its error is r's or w's, or for a session past its
-// size limit (Format 14), a line the session hasn't, or one ReplaceFileFields
-// would give for that line, such as for a player's or a model's message left
-// without content. After an error, what w holds is no session.
+// ReplaceSessionFileFields replaces a session's media as ReplaceFileFields
+// does, by line and pointer. A message cannot lose its last part unless it
+// has a set, entries or drop (Format 11.1). Lines stream with their original
+// endings. Discard the output on error.
 func ReplaceSessionFileFields(w io.Writer, r io.Reader, values map[int]map[string]string) error {
-	br := bufio.NewReader(io.LimitReader(r, maxSessionSize+1))
+	input := &io.LimitedReader{R: r, N: maxSessionSize + 1}
+	sc := lines(input)
 	size, line := 0, 0
-	for {
-		data, err := br.ReadBytes('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
+	for sc.Scan() {
+		if err := sc.Err(); err != nil {
 			return err
 		}
-		if len(data) == 0 {
-			break
-		}
 		line++
-		if size += len(data); size > maxSessionSize {
-			return errors.New("troupe: the session is over its size limit")
+		data := sc.Bytes()
+		if input.N == 0 || len(withoutEnding(data)) > maxStorySize {
+			return errSize
 		}
 		if v, ok := values[line]; ok {
+			var err error
 			if data, err = replaceLine(line, data, v); err != nil {
 				return fmt.Errorf("troupe: line %d: %w", line, err)
 			}
 		}
+		if size += len(data); size > maxSessionSize {
+			return errSize
+		}
 		if _, err := w.Write(data); err != nil {
 			return err
 		}
+	}
+	if sc.Err() != nil {
+		return sc.Err()
 	}
 	for _, l := range slices.Sorted(maps.Keys(values)) {
 		if l < 1 || l > line {
@@ -218,10 +205,12 @@ func ReplaceSessionFileFields(w io.Writer, r io.Reader, values map[int]map[strin
 	return nil
 }
 
+var errSize = errors.New("troupe: over the size limit")
+
 // replaceLine replaces the file fields of a session's line, data, keeping
 // its ending (Format 11).
 func replaceLine(line int, data []byte, values map[string]string) ([]byte, error) {
-	doc := bytes.TrimSuffix(bytes.TrimSuffix(data, []byte("\n")), []byte("\r"))
+	doc := withoutEnding(data)
 	end := data[len(doc):]
 	var out []byte
 	var err error
@@ -230,36 +219,29 @@ func replaceLine(line int, data []byte, values map[string]string) ([]byte, error
 		if json.Unmarshal(doc, &h, lenient) != nil {
 			return nil, errNotLine
 		}
-		out, err = replaceFileFields(doc, headerSlots(&h), values, nil) // a header has no content
+		out, err = replaceFileFields(doc, headerSlots(&h), values, true)
 	} else {
 		var m Message
 		if json.Unmarshal(doc, &m, lenient) != nil {
 			return nil, errNotLine
 		}
-		out, err = replaceFileFields(doc, contentSlots("", m.Content), values, func() (bool, error) {
-			if m.From != "system" {
-				return false, errors.New("a player's or a model's message can't be left without content")
-			}
-			return false, nil
-		})
+		out, err = replaceFileFields(doc, contentSlots("", m.Content), values, len(m.Set)+len(m.Entries)+len(m.Drop) > 0)
 	}
 	return append(out, end...), err
 }
 
 var errNotLine = errors.New("the line isn't one JSON value")
 
-// replaceFileFields returns doc, the document slots come from, with values
-// set as ReplaceFileFields sets them. Of a content that loses every part,
-// emptied says whether it goes, or why it can't be left empty.
-func replaceFileFields(doc []byte, slots iter.Seq[slot], values map[string]string, emptied func() (bool, error)) ([]byte, error) {
+func replaceFileFields(doc []byte, slots iter.Seq[slot], values map[string]string, allowEmpty bool) ([]byte, error) {
 	fields := map[string]slot{}
 	for s := range slots {
-		if _, named := values[s.pointer]; named && schemas().image.Validate(s.value) == nil {
+		if _, named := values[s.pointer]; named && schemas().media[s.media].Validate(s.value) == nil {
 			fields[s.pointer] = s
 		}
 	}
 	rw := rewrite{doc: doc, within: map[jsontext.Pointer]bool{}, replace: map[jsontext.Pointer][]byte{}, remove: map[jsontext.Pointer]bool{}}
-	lost := map[string]int{} // parts removed, by content
+	lost := map[string]int{}
+	remaining := maxStorySize
 	for _, p := range slices.Sorted(maps.Keys(values)) {
 		f, ok := fields[p]
 		if !ok {
@@ -267,26 +249,29 @@ func replaceFileFields(doc []byte, slots iter.Seq[slot], values map[string]strin
 		}
 		v := values[p]
 		if v != "" {
-			q, err := jsontext.AppendQuote(nil, v)
-			if err != nil || schemas().image.Validate(v) != nil {
+			// The same large URI can replace many fields. Bound the
+			// copies before quoting any that cannot fit (Format 14).
+			if len(v) > remaining-2 {
+				return nil, errSize
+			}
+			if schemas().media[f.media].Validate(v) != nil {
 				return nil, fmt.Errorf("the value for %q holds no file", p)
 			}
+			q, _ := jsontext.AppendQuote(nil, v)
+			remaining -= len(q)
 			rw.replace[jsontext.Pointer(p)] = q
 			continue
 		}
-		if f.content == "" {
+		if f.list == "" {
 			rw.remove[jsontext.Pointer(p)] = true
 			continue
 		}
 		rw.remove[jsontext.Pointer(p).Parent()] = true
-		if lost[f.content]++; lost[f.content] == f.parts {
-			gone, err := emptied()
-			if err != nil {
-				return nil, err
+		if lost[f.list]++; lost[f.list] == f.items {
+			if f.list == "/content" && !allowEmpty {
+				return nil, errors.New("the message cannot be left without content")
 			}
-			if gone {
-				rw.remove[jsontext.Pointer(f.content)] = true
-			}
+			rw.remove[jsontext.Pointer(f.list)] = true
 		}
 	}
 	for p := range rw.replace {
@@ -298,7 +283,14 @@ func replaceFileFields(doc []byte, slots iter.Seq[slot], values map[string]strin
 	rw.dec = jsontext.NewDecoder(bytes.NewReader(doc))
 	// doc decoded, so reading it can't fail.
 	rw.value("")
-	out := make([]byte, 0, len(doc))
+	size := int64(len(doc))
+	for _, s := range rw.spans {
+		size += int64(len(s.value)) - (s.end - s.start)
+	}
+	if size > maxStorySize {
+		return nil, errSize
+	}
+	out := make([]byte, 0, size)
 	last := int64(0)
 	for _, s := range rw.spans {
 		out = append(append(out, doc[last:s.start]...), s.value...)

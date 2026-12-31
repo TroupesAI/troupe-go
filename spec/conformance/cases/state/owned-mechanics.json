@@ -1,18 +1,18 @@
 {
-  "description": "Owned variables (Format 2.3, 6.4, 8.2): each variable keeps its owner, so a character, a world and a scenario can each declare a variable with the same ID, and an owner's entry may share its variable's ID",
+  "description": "Scenario, character and world variables keep their own names even when their IDs coincide with each other and with an entry or owner (Format 2.3, 8.2).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann.",
         "variables": [
           {
             "id": "time",
             "type": "int",
-            "initial": 9,
-            "description": "Ann's own time"
+            "description": "d",
+            "initial": 9
           }
         ]
       }
@@ -25,8 +25,8 @@
           {
             "id": "time",
             "type": "int",
-            "initial": 1,
-            "description": "the world's clock"
+            "description": "d",
+            "initial": 1
           }
         ]
       }
@@ -34,18 +34,24 @@
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "a"
-          }
-        ],
         "variables": [
           {
             "id": "time",
             "type": "int",
-            "initial": 100,
-            "description": "the scenario's own time"
+            "description": "d",
+            "initial": 100
+          },
+          {
+            "id": "ann",
+            "type": "int",
+            "description": "d",
+            "initial": 7
+          },
+          {
+            "id": "w",
+            "type": "int",
+            "description": "d",
+            "initial": 4
           }
         ],
         "entries": [
@@ -60,48 +66,31 @@
   "session": {
     "header": {
       "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p"
-      ]
+      "id": "x1",
+      "scenario": "s"
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "x"
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.time": 101,
-              "state.w.time": 2,
-              "state.a.time": 10
-            }
-          }
-        ]
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": [],
+          "state.time": 101,
+          "characters.ann.time": 10,
+          "worlds.w.time": 2
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "state",
+      "type": "check",
       "expect": {
-        "state.time": 100,
-        "state.w.time": 1,
-        "state.a.time": 9
+        "codes": []
       }
     },
     {
@@ -109,36 +98,51 @@
       "at": "1",
       "expect": {
         "state.time": 101,
-        "state.w.time": 2,
-        "state.a.time": 10
+        "characters.ann.time": 10,
+        "worlds.w.time": 2,
+        "state.ann": 7,
+        "state.w": 4
       }
     },
     {
-      "type": "cel",
+      "type": "condition",
       "at": "1",
-      "self": "a",
-      "expr": "own.time == 10 && state.a.time == 10 && state.w.time == 2 && state.time == 101",
+      "expr": "state.time == 101 && characters.ann.time == 10 && worlds.w.time == 2 && state.ann == 7 && state.w == 4",
       "expect": true
     },
     {
-      "type": "cel",
+      "type": "condition",
       "at": "1",
-      "self": "w",
+      "expr": "own.time == 10",
+      "self": "ann",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "1",
       "expr": "own.time == 2",
+      "self": "w",
       "expect": true
     },
     {
-      "type": "cel",
+      "type": "macro",
       "at": "1",
-      "expr": "own.time == 101",
-      "expect": true
+      "text": "{{state.time}} {{characters.ann.time}} {{worlds.w.time}}",
+      "expect": "101 10 2"
     },
     {
-      "type": "check",
-      "name": "owners can share a variable ID, and an entry can share its owner's variable ID",
-      "expect": {
-        "codes": []
-      }
+      "type": "macro",
+      "at": "1",
+      "owner": "ann",
+      "text": "{{own.time}}",
+      "expect": "10"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "owner": "w",
+      "text": "{{own.time}}",
+      "expect": "2"
     }
   ]
 }

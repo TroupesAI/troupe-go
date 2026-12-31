@@ -24,13 +24,10 @@ var (
 	ErrIDTaken = errors.New("the ID is taken")
 )
 
-// CheckID reports whether an object added to the list at the JSON Pointer
-// list can take the ID id (Format 2.3). The list is "/characters", "/worlds",
-// "/scenarios", a world's "/worlds/0/locations", or the entries, variables or
-// openings of a character, world or scenario, such as
-// "/scenarios/0/openings". The error wraps ErrBadPointer for a pointer that
-// names no such list, ErrIDInvalid, or ErrIDTaken when an object the list's
-// objects must be unique among has id.
+// CheckID reports whether an object added to the list at JSON Pointer
+// list can take id (Format 2.3). Use a list of characters, worlds, scenarios,
+// locations, entries, variables or openings, or a cast for a new seat.
+// The error wraps ErrBadPointer, ErrIDInvalid or ErrIDTaken.
 func (st *Story) CheckID(list, id string) error {
 	sc, ok := st.idScope(jsontext.Pointer(list))
 	if !ok {
@@ -39,22 +36,18 @@ func (st *Story) CheckID(list, id string) error {
 	return sc.check(id)
 }
 
-// The IDs characters, worlds and scenarios can't have, and those variables
-// can't have, besides CEL's reserved words (Format 2.3).
-var (
-	reservedOwnerIDs    = []string{"char", "player", "narrator", "session", "state", "scene", "players", "own"}
-	reservedVariableIDs = []string{"scene", "own"}
-)
+// Format 2.3 also reserves "you" except for seats and session characters.
+var reservedOwnerIDs = []string{"char", "player", "narrator", "everyone", "session"}
 
 // idScope is a list of a story whose objects have author IDs, and what their
 // IDs must avoid (Format 2.3).
 type idScope struct {
 	kind string // the kind of object, such as "character"
 	// objects are the list's objects, as *Character, *World, *Scenario,
-	// *Location, *Entry, *Variable or *Opening, and ids their ID fields.
-	objects  []any
-	ids      []*string
-	reserved []string // the IDs they can't have, besides CEL's reserved words
+	// *CastMember, *Location, *Entry, *Variable or *Opening, and ids their ID fields.
+	objects []any
+	ids     []*string
+	owner   bool
 	// taken holds the ID fields of the objects with each ID among those the
 	// list's objects must be unique among, theirs included.
 	taken map[string][]*string
@@ -86,16 +79,10 @@ func (st *Story) idScope(p jsontext.Pointer) (*idScope, bool) {
 		default:
 			return nil, false
 		}
-		// Characters, worlds and scenarios are unique among them all, and
-		// characters and worlds among scenario variables too.
-		sc.reserved = reservedOwnerIDs
-		take(sc, st.Characters, characterID)
-		take(sc, st.Worlds, worldID)
-		take(sc, st.Scenarios, scenarioID)
-		if path[0] != "scenarios" {
-			for i := range st.Scenarios {
-				take(sc, st.Scenarios[i].Variables, variableID)
-			}
+		sc.owner = true
+		st.takeOwners(sc)
+		for i := range st.Scenarios {
+			take(sc, st.Scenarios[i].Cast, func(m *CastMember) *string { return &m.Seat })
 		}
 		return sc, true
 	}
@@ -132,12 +119,12 @@ func (st *Story) idScope(p jsontext.Pointer) (*idScope, bool) {
 	case path[2] == "variables":
 		collect(sc, "variable", vars, variableID)
 		take(sc, vars, variableID)
-		sc.reserved = reservedVariableIDs
-		if s != nil {
-			// A scenario variable's full name would read as an owner's.
-			take(sc, st.Characters, characterID)
-			take(sc, st.Worlds, worldID)
-		}
+	case path[2] == "cast" && s != nil:
+		seat := func(m *CastMember) *string { return &m.Seat }
+		collect(sc, "seat", s.Cast, seat)
+		take(sc, s.Cast, seat)
+		st.takeOwners(sc)
+		sc.owner = true
 	case path[2] == "locations" && w != nil:
 		collect(sc, "location", w.Locations, locationID)
 		// Locations are unique in the story.
@@ -152,6 +139,12 @@ func (st *Story) idScope(p jsontext.Pointer) (*idScope, bool) {
 		return nil, false
 	}
 	return sc, true
+}
+
+func (st *Story) takeOwners(sc *idScope) {
+	take(sc, st.Characters, func(c *Character) *string { return &c.ID })
+	take(sc, st.Worlds, func(w *World) *string { return &w.ID })
+	take(sc, st.Scenarios, func(s *Scenario) *string { return &s.ID })
 }
 
 // collect sets the scope's kind and objects.
@@ -174,7 +167,7 @@ func take[T any](sc *idScope, objects []T, id func(*T) *string) {
 // check reports whether an object of the list can take the ID id.
 func (sc *idScope) check(id string) error {
 	switch {
-	case !macro.IsAuthorID(id) || slices.Contains(sc.reserved, id):
+	case !macro.IsAuthorID(id) || sc.owner && (slices.Contains(reservedOwnerIDs, id) || id == "you" && sc.kind != "seat"):
 		return fmt.Errorf("troupe: %q: %w for a %s", id, ErrIDInvalid, sc.kind)
 	case len(sc.taken[id]) > 0:
 		return fmt.Errorf("troupe: %q: %w", id, ErrIDTaken)

@@ -1,42 +1,27 @@
 {
-  "description": "A message ID appears once (Format 2.3, 15.3): a later line with it is DUPLICATE_ID",
-  "story": {
-    "kind": "story",
-    "characters": [
-      {
-        "id": "kai",
-        "name": "Kai",
-        "description": "d"
-      }
-    ],
-    "scenarios": [
-      {
-        "id": "s"
-      }
-    ]
-  },
+  "description": "Siblings must have distinct message IDs (Format 2.3, 15.3).",
   "session": {
     "header": {
       "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "d"
-        }
-      ],
-      "players": [
-        "p"
-      ]
+      "id": "x1",
+      "scenario": "s"
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": []
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "system",
         "content": [
           {
-            "speaker": "p",
             "text": "Hi."
           }
         ]
@@ -44,23 +29,10 @@
       {
         "id": "2",
         "parent": "1",
-        "from": "model",
-        "char": "kai",
+        "from": "system",
         "content": [
           {
-            "speaker": "kai",
             "text": "Hello."
-          }
-        ]
-      },
-      {
-        "id": "2",
-        "parent": "1",
-        "from": "model",
-        "char": "kai",
-        "content": [
-          {
-            "text": "again"
           }
         ]
       }

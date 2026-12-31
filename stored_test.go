@@ -5,7 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"math/rand/v2"
 	"reflect"
 	"slices"
 	"testing"
@@ -13,96 +12,70 @@ import (
 	"github.com/TroupesAI/troupe-go"
 )
 
-// A state stored and restored is the state it was: it holds the same state keys
-// and values, and the next message's point evaluates and activates the same.
-// Stored, it holds no U+0000, though a value and a session entry do.
+// A restored state must be enough to continue a path, including a write for
+// a character that joins late, a retired value and the previous turn's clock.
 func TestStoreState(t *testing.T) {
-	lines := append(slices.Clone(activationSession),
-		`{"id":"5","parent":"4","from":"model","char":"a","at":"2026-10-17T09:59:00+02:00","content":[{"text":"x"}],"entries":[{"id":"nul","text":"\u0000\u0001","keywords":["x"]}],"activated":["s/cool"]}`,
-		`{"id":"6","parent":"5","from":"model","char":"b","at":"2026-10-17T10:00:00+02:00","content":[{"text":"x"}],"changes":[{"by":"model","set":{"state.note":"a\u0000b\u0001c\u00010"}}]}`)
-	play, s := readPlay(t, activationStory, lines...)
-	probes := []string{"round == 1", "round == 3", "player == 'p'", "elapsed == 60", "hour == 10", "state.note.size() == 7"}
-	seen := map[bool]bool{}
-	eval := func(p *troupe.Point) []any {
-		var out []any
-		for _, expr := range probes {
-			got, err := p.Eval(expr, "s", 4)
-			if err != nil {
-				t.Fatal(err)
-			}
-			seen[got] = true
-			out = append(out, got)
-		}
-		return append(out, refs(p.Active(nil, rand.New(rand.NewPCG(1, 2))))) //nolint:gosec // G404: a seeded source makes the test reproducible
-	}
-	before := play.Initial()
+	play, s := readPlay(t, `{"troupe":"0.16","kind":"story",
+		"characters":[{"id":"a","name":"Ann","description":"Ann."}],
+		"scenarios":[{"id":"s","cast":[{"seat":"you"},{"character":"a","spoiler":true}],
+			"variables":[{"id":"trust","type":"int","per":"cast","max":3,"description":"d"},{"id":"note","type":"string","description":"d"}],
+			"entries":[{"id":"secret","text":"d"}]}]}`,
+		`{"troupe":"0.16","kind":"session","id":"x","scenario":"s","characters":[{"id":"you","name":"Pat","description":"Pat."}]}`,
+		`{"id":"1","from":"system","set":{"scene.location":"","scene.present":["a"],"scene.players":[],"state.trust.you":7,"state.note":"a\u0000b\u0001c\u00010"},"entries":[{"id":"nul","knownBy":"everyone","text":"\u0000\u0001"}],"drop":["scenarios/s/secret"]}`,
+		`{"id":"2","parent":"1","from":"player","char":"you","set":{"scene.players":["you"],"scene.present":[]},"content":[{"text":"x"}]}`,
+		`{"id":"3","parent":"2","from":"model","at":"2026-10-17T09:59:00+02:00","content":[{"text":"x"}]}`,
+		`{"id":"4","parent":"3","from":"player","char":"you","at":"2026-10-17T10:00:00+02:00","content":[{"text":"x"}]}`,
+		`{"id":"5","parent":"4","from":"system","set":{"scene.players":["a","you"]}}`)
+	state := play.Initial()
 	for _, m := range s.Messages {
-		data, err := json.Marshal(before)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if bytes.Contains(data, []byte(`\u0000`)) {
-			t.Errorf("before message %s, the stored state holds U+0000: %s", m.ID, data)
+		data, err := json.Marshal(state)
+		if err != nil || bytes.Contains(data, []byte(`\u0000`)) {
+			t.Fatalf("stored state: %s, %v", data, err)
 		}
 		restored, err := play.UnmarshalState(data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := values(restored), values(before); !reflect.DeepEqual(got, want) {
-			t.Errorf("before message %s, restored %v, want %v", m.ID, got, want)
+		state = play.Apply(restored, &m)
+		replayed, err := play.StateAt(m.ID)
+		if err != nil || !reflect.DeepEqual(values(state), values(replayed)) {
+			t.Fatalf("after %s: got %v, want %v (%v)", m.ID, values(state), values(replayed), err)
 		}
-		recent := []troupe.Message{m}
-		if got, want := eval(play.PointAt(restored, recent, "a")), eval(play.PointAt(before, recent, "a")); !reflect.DeepEqual(got, want) {
-			t.Errorf("at message %s, restored %v, want %v", m.ID, got, want)
-		}
-		before = play.Apply(before, &m)
 	}
-	if !seen[true] || !seen[false] {
-		t.Fatal("the probes don't tell points apart")
+	p := play.PointAt(state, nil, "")
+	if ok, err := p.Eval("round == 2 && player == 'you' && elapsed == 60 && hour == 10", "scenarios/s"); err != nil || !ok {
+		t.Errorf("restored turn: %v, %v", ok, err)
 	}
-	if got, _ := before.Get("state.note"); got != "a\x00b\x01c\x010" {
-		t.Errorf("state.note is %q", got)
+	if got := refs(p.Active(nil, nil)); !slices.Equal(got, []string{"session/nul"}) || len(state.Spoilers()) != 0 {
+		t.Errorf("active %v, spoilers %v", got, state.Spoilers())
 	}
-
-	// A play whose session's header has gained a joiner restores the state,
-	// with the joiner's state keys at their initial values.
-	header := `{"troupe":"0.15","kind":"session","scenario":"s","characters":[{"id":"p","name":"Pat","description":"Pat."},{"id":"j","name":"Jo","description":"Jo."}],"players":["p"]}`
-	joined, _ := readPlay(t, activationStory, header)
-	data, err := json.Marshal(before)
+	if got, _ := state.Get("state.note"); got != "a\x00b\x01c\x010" {
+		t.Errorf("restored note: %q", got)
+	}
+	data, err := state.MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, err := joined.UnmarshalState(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if trust, _ := restored.Get("state.trust.j"); trust != int64(5) {
-		t.Errorf("the joiner's trust is %v", trust)
-	}
-
 	for name, c := range map[string]struct {
-		edit   func(map[string]jsontext.Value)
-		format bool // whether the error wraps ErrStateFormat
+		field, replacement string
+		format             bool
 	}{
-		"another version":    {func(v map[string]jsontext.Value) { v["troupe"] = jsontext.Value(`"0.13"`) }, true},
-		"no one present yet": {func(v map[string]jsontext.Value) { delete(v, "appeared") }, true},
-		"an unknown key":     {func(v map[string]jsontext.Value) { v["values"] = jsontext.Value(`{"state.missing":1}`) }, false},
-		"an invalid value":   {func(v map[string]jsontext.Value) { v["values"] = jsontext.Value(`{"state.n":"two"}`) }, false},
+		"another version":     {"troupe", `"0.15"`, true},
+		"unknown cast member": {"cast", `["other"]`, false},
+		"unknown key":         {"values", `{"state.missing":1}`, false},
+		"incompatible value":  {"values", `{"state.note":1}`, false},
 	} {
 		var v map[string]jsontext.Value
 		if err := json.Unmarshal(data, &v); err != nil {
 			t.Fatal(err)
 		}
-		c.edit(v)
+		v[c.field] = jsontext.Value(c.replacement)
 		edited, err := json.Marshal(v)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := play.UnmarshalState(edited); err == nil || errors.Is(err, troupe.ErrStateFormat) != c.format {
-			t.Errorf("a stored state with %s restores with %v", name, err)
+			t.Errorf("stored state with %s: %v", name, err)
 		}
-	}
-	if _, err := play.UnmarshalState([]byte(`{"troupe":`)); err == nil || errors.Is(err, troupe.ErrStateFormat) {
-		t.Errorf("a stored state that isn't JSON restores with %v", err)
 	}
 }

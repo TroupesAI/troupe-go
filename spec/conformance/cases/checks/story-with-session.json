@@ -1,21 +1,17 @@
 {
-  "description": "A check with a session (Format 6.4, 15.3; conformance README section 2) checks the story once for each scenario, as without a session, so an invalid state key in an opening of a scenario the session doesn't play is UNKNOWN_STATE_KEY",
+  "description": "A session cannot supply missing story references. All scenarios are checked even when the session plays only one (Format 8.5, 15.3).",
   "story": {
     "kind": "story",
-    "characters": [
-      {
-        "id": "a",
-        "name": "Ann",
-        "description": "Ann."
-      }
-    ],
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
+        "entries": [
           {
-            "character": "a"
+            "id": "e",
+            "text": "No audience here.",
+            "knownBy": [
+              "p"
+            ]
           }
         ]
       },
@@ -35,6 +31,7 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "play",
       "scenario": "s",
       "characters": [
         {
@@ -42,35 +39,25 @@
           "name": "Pat",
           "description": "Pat."
         }
-      ],
-      "players": [
-        "p"
       ]
     },
-    "messages": [
-      {
-        "id": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "Hi."
-          }
-        ]
-      }
-    ]
+    "messages": []
   },
   "tests": [
     {
       "type": "check",
       "expect": {
         "codes": [
-          "UNKNOWN_STATE_KEY"
+          "UNKNOWN_REFERENCE"
         ],
         "includes": [
           {
-            "code": "UNKNOWN_STATE_KEY",
+            "code": "UNKNOWN_REFERENCE",
             "at": "/scenarios/1/openings/0/set/state.missing"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/entries/0/knownBy/0"
           }
         ]
       }

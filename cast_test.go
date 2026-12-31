@@ -1,119 +1,36 @@
 package troupe_test
 
 import (
-	"fmt"
 	"slices"
-	"strings"
 	"testing"
-
-	"github.com/TroupesAI/troupe-go"
 )
 
-const castStory = `{"troupe":"0.15","kind":"story",
-	"characters":[
-		{"id":"a","name":"Ann","description":"Ann."},
-		{"id":"b","name":"Bo","description":"Bo."},
-		{"id":"k","name":"Kai","description":"Kai."}],
-	"worlds":[{"id":"w","name":"W"},{"id":"v","name":"V"}],
-	"scenarios":[
-		{"id":"s","mode":"narrator","narratorName":"the Chorus","worlds":["v"],"cast":[
-			{"notes":"N"},{"character":"a","notes":"N","spoiler":true},{"character":"k","player":true},{"character":"b"},{}]},
-		{"id":"t"}]}`
-
-// A session's cast fills the seats in order, follows them with new seats and
-// the joiners, and marks whom people play. A scenario played on its own lists
-// its cast as written, seats included, and applies the defaults.
 func TestCast(t *testing.T) {
-	play, _ := readPlay(t, castStory, `{"troupe":"0.15","kind":"session","scenario":"s",`+
-		`"characters":[{"id":"p","name":"Pat","description":"Pat."},{"id":"q","name":"Quin","description":"Quin."},`+
-		`{"id":"r","name":"Rue","description":"Rue."},{"id":"j","name":"Jo","description":"Jo."}],`+
-		`"players":["p","k","q","b","r"],"worlds":[{"id":"h","name":"H"}]}`)
-	check(t, "the session", play,
-		[]string{"p seat player N", "a N spoiler", "k seat player", "b player", "q seat player", "r seat player", "j"},
-		[]string{"v", "h"}, "narrator", "the Chorus")
-
-	st, _, err := troupe.ReadStory(strings.NewReader(castStory))
-	if err != nil {
-		t.Fatal(err)
-	}
-	play, err = troupe.NewScenarioPlay(st, "s")
-	if err != nil {
-		t.Fatal(err)
-	}
-	check(t, "s on its own", play, []string{"- seat N", "a N spoiler", "k seat", "b", "- seat"}, []string{"v"}, "narrator", "the Chorus")
-	play, err = troupe.NewScenarioPlay(st, "t")
-	if err != nil {
-		t.Fatal(err)
-	}
-	check(t, "t on its own", play, []string{"- seat", "a", "b", "k"}, []string{"w", "v"}, "characters", "the narrator")
-	if _, err := troupe.NewScenarioPlay(st, "missing"); err == nil {
-		t.Error("a play of a scenario the story doesn't have")
-	}
-}
-
-func check(t *testing.T, name string, play *troupe.Play, cast, worlds []string, mode, narratorName string) {
-	t.Helper()
-	var got []string
-	for _, m := range play.Cast() {
-		s := "-"
-		if m.Character != nil {
-			s = m.Character.ID
-		}
-		for _, f := range []struct {
-			on   bool
-			word string
-		}{{m.Seat, "seat"}, {m.Player, "player"}, {m.Notes != "", m.Notes}, {m.Spoiler, "spoiler"}} {
-			if f.on {
-				s += " " + f.word
-			}
-		}
-		got = append(got, s)
-	}
-	if !slices.Equal(got, cast) {
-		t.Errorf("%s: the cast is %q, want %q", name, got, cast)
-	}
-	var ids []string
-	for _, w := range play.Worlds() {
-		ids = append(ids, w.ID)
-	}
-	if !slices.Equal(ids, worlds) {
-		t.Errorf("%s: the worlds are %v, want %v", name, ids, worlds)
-	}
-	if got := fmt.Sprint(play.Mode(), play.NarratorName()); got != fmt.Sprint(mode, narratorName) {
-		t.Errorf("%s: the mode and narrator are %s", name, got)
-	}
-}
-
-// A spoiler stays one on a path until a state at a message on it has the
-// character present, then stays revealed after it leaves, but not on another
-// branch. A stored state keeps it.
-func TestSpoilers(t *testing.T) {
-	story := `{"troupe":"0.15","kind":"story",
+	play, s := readPlay(t, `{"troupe":"0.16","kind":"story",
 		"characters":[{"id":"a","name":"Ann","description":"Ann."},{"id":"g","name":"Ghost","description":"A ghost."}],
-		"scenarios":[{"id":"s","cast":[{},{"character":"a"},{"character":"g","spoiler":true}],
-			"openings":[{"id":"o","set":{"scene.present":["a"]}}]}]}`
-	play, s := readPlay(t, story,
-		`{"troupe":"0.15","kind":"session","scenario":"s","characters":[{"id":"p","name":"Pat","description":"Pat."}],"players":["p"]}`,
-		`{"id":"1","from":"system","opening":"o","content":[],"changes":[{"by":"opening","set":{"scene.present":["a","p"]}}]}`,
-		`{"id":"2","parent":"1","from":"model","char":"a","content":[{"text":"x"}],"changes":[{"by":"model","set":{"scene.present":["g"]}}]}`,
-		`{"id":"3","parent":"2","from":"model","char":"a","content":[{"text":"x"}],"changes":[{"by":"model","set":{"scene.present":["a"]}}]}`,
-		`{"id":"4","parent":"1","from":"model","char":"a","content":[{"text":"x"}]}`)
-	want := map[string][]string{"1": {"g"}, "2": nil, "3": nil, "4": {"g"}}
-	states := map[string]troupe.State{"": play.Initial()}
-	for _, m := range s.Messages {
-		states[m.ID] = play.Apply(states[m.Parent], &m)
-		data, err := states[m.ID].MarshalJSON()
-		if err != nil {
-			t.Fatal(err)
-		}
-		restored, err := play.UnmarshalState(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for name, state := range map[string]troupe.State{"applied": states[m.ID], "restored": restored} {
-			if got := state.Spoilers(); !slices.Equal(got, want[m.ID]) {
-				t.Errorf("at message %s, %s, the spoilers are %v, want %v", m.ID, name, got, want[m.ID])
-			}
-		}
+		"scenarios":[{"id":"s","mode":"narrator","narratorName":"the Chorus","cast":[
+			{"seat":"you","notes":"Guide."},{"character":"a"},{"character":"g","player":true,"spoiler":true}]}]}`,
+		`{"troupe":"0.16","kind":"session","id":"x","scenario":"s","characters":[{"id":"you","name":"Pat","description":"Pat."}]}`,
+		`{"id":"1","from":"system","set":{"scene.location":"","scene.present":["a","you"],"scene.players":["g"]}}`,
+		`{"id":"2","parent":"1","from":"system","set":{"scene.present":["g"],"scene.players":[]}}`)
+	if play.Mode() != "narrator" || play.NarratorName() != "the Chorus" {
+		t.Errorf("got %s, %s", play.Mode(), play.NarratorName())
+	}
+	if roles := play.Cast(); len(roles) != 3 || roles[0].Seat != "you" || roles[2].Player == nil || !*roles[2].Player || len(play.Initial().Cast()) != 1 {
+		t.Fatalf("available roles: %+v, initial cast: %+v", roles, play.Initial().Cast())
+	}
+	root := play.Apply(play.Initial(), &s.Messages[0])
+	after := play.Apply(root, &s.Messages[1])
+	cast := root.Cast()
+	if len(cast) != 3 || cast[0].Character.ID != "you" || cast[0].Notes != "Guide." || !cast[0].Seat || cast[0].Player || !cast[2].Player || !cast[2].Spoiler {
+		t.Fatalf("cast at root: %+v", cast)
+	}
+	if !slices.Equal(root.Spoilers(), []string{"g"}) || len(after.Spoilers()) != 0 || after.Cast()[2].Player {
+		t.Errorf("after reveal: %+v, spoilers %v -> %v", after.Cast(), root.Spoilers(), after.Spoilers())
+	}
+
+	alone, _ := readPlay(t, `{"troupe":"0.16","kind":"story","characters":[{"id":"a","name":"Ann","description":"Ann."}],"scenarios":[{"id":"s"}]}`)
+	if roles := alone.Cast(); len(roles) != 2 || roles[0].Seat != "you" || roles[1].Character != "a" {
+		t.Errorf("default cast: %+v", roles)
 	}
 }

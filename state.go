@@ -1,219 +1,260 @@
 package troupe
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
 	"slices"
+	"strings"
 )
 
-// state is the state at a point of a play (Format 8.6), with what else a
-// condition or a macro reads there that depends on the path to it (Format
-// 9, 10.1).
+// state stores compatible writes, including those for keys not yet in use.
+// Reading defaults from the binding avoids expanding a declaration once per
+// cast member in every stored state (Format 8.6).
 type state struct {
-	location string
-	present  []string
-	player   string // the player's character {{player}} means; "" for none
-	round    int    // the rounds so far (Format 11.1)
-	opening  string // the path's opening; "" for none
-	at       string // the message's at, and its parent's; "" for none
-	parentAt string
-	// appeared holds every character present in the state at a message on
-	// the path (Format 6.1), not only spoilers, so a stored state stays right
-	// when the story marks another member spoiler.
-	appeared []string
-	// values holds each variable in use by its full name: a value from
-	// value, or for a keyed variable a map[string]any of them by key.
-	values map[string]any
-	// entries are the session entries in use, the latest per ID, in the
-	// order they were added, each that replaces another in its place (Format
-	// 11.3).
-	entries []Entry
-	// activated holds the round of the latest message on the path that
-	// records each entry in activated, by reference, for timing (Format
-	// 7.2).
-	activated map[string]int
+	location               string
+	present, players, cast []string
+	joined, appeared       map[string]bool
+	values                 map[string]any
+	opening                string
+
+	round                                  int
+	roundID                                string
+	replied                                bool
+	lastAt, beforeTurnAt, turnAt, playerAt string
+	player                                 string
+	spoken                                 map[string]int
+	speeches                               int
+
+	entries *entryBatch
+	dropped map[string]bool
 }
 
-// edit is what applying a change replaced, so it can be put back.
-type edit struct {
-	name string // the full name, or "scene.location" or "scene.present"
-	key  string // the key, for a keyed variable
-	old  any
-	had  bool // whether the key was there; a "*" map's may not be
+// Appending to this path costs the same regardless of how many entries a
+// parent holds. Only activation and storage need the current list.
+type entryBatch struct {
+	before  *entryBatch
+	message string
+	add     []Entry
+	drop    []string
 }
 
-// initial returns sc's initial state: every variable's initial value, no
-// location, and the whole cast present except the joiners (Format 8.6).
-func (sc *scope) initial() *state {
-	s := &state{values: map[string]any{}}
-	if len(sc.players) > 0 {
-		s.player = sc.players[0]
+// One replay can update each map in place after its first copy. A fresh
+// ownership for each path keeps the parent and siblings immutable.
+type ownership struct {
+	joined, appeared, values, spoken, dropped bool
+}
+
+func writable[V any](m *map[string]V, owned *bool) {
+	if !*owned {
+		*m = maps.Clone(*m)
+		if *m == nil {
+			*m = map[string]V{}
+		}
+		*owned = true
 	}
-	for _, id := range sc.cast {
-		if !slices.Contains(sc.joiners, id) {
+}
+
+func (s *state) clone() *state {
+	c := *s
+	return &c
+}
+
+func (sc *scope) initial() *state {
+	s := &state{joined: map[string]bool{}, present: []string{}, players: []string{}}
+	for _, m := range sc.members {
+		id := m.Character
+		if id == "" || flag(m.Player) || sc.all.characters[id] == nil || s.joined[id] {
+			continue
+		}
+		s.joined[id] = true
+		s.cast = append(s.cast, id)
+		if !flag(m.Spoiler) {
 			s.present = append(s.present, id)
 		}
 	}
 	for _, b := range sc.bindings {
 		v := b.v
-		if !v.Per.keyed() {
-			s.values[b.name] = initialValue(b, v.Initial)
-			continue
+		if v.Initial != nil {
+			b.initial, _ = value(v, b.values, v.Initial)
 		}
-		// A keyed variable's initial is one value for every key, or an object
-		// of values by key, where "*" gives the others' (Format 8.3).
-		m := map[string]any{}
-		var members map[string]jsontext.Value
-		if v.Initial.Kind() == '{' {
-			if err := json.Unmarshal(v.Initial, &members); err != nil {
-				panic(err) // an object that read without UNREADABLE
+		if b.initial == nil {
+			if v.Per == "*" {
+				b.initial = map[string]any{}
+			} else {
+				b.initial = zero(v)
 			}
 		}
-		for _, k := range sc.keys(v) {
-			switch {
-			case members == nil:
-				m[k] = initialValue(b, v.Initial)
-			case members[k] != nil:
-				m[k] = initialValue(b, members[k])
-			default:
-				m[k] = initialValue(b, members["*"])
+		if len(v.InitialFor) > 0 {
+			b.initialFor = map[string]any{}
+			for id, raw := range v.InitialFor {
+				if x, ok := value(v, b.values, raw); ok {
+					b.initialFor[id] = x
+				}
 			}
 		}
-		s.values[b.name] = m
 	}
 	return s
 }
 
-// initialValue returns raw as a value of b's variable, or its default when
-// raw is absent or not valid.
-func initialValue(b *binding, raw jsontext.Value) any {
-	if raw != nil {
-		if x, ok := value(b.v, b.values, raw); ok {
-			return x
-		}
+func (s *state) value(b *binding, k string) any {
+	key := b.name
+	if k != "" {
+		key += "." + k
 	}
-	return zero(b.v)
+	if x, ok := s.values[key]; ok {
+		return x
+	}
+	if x, ok := b.initialFor[k]; ok {
+		return x
+	}
+	return b.initial
 }
 
-// apply applies an opening's set or a recorded change to s (Format 8.6),
-// adding what it replaces to undo when undo isn't nil. It skips state keys
-// and values that aren't valid, which a session that passes Check doesn't have.
-// It returns the full names of the "*" maps the change leaves with more than
-// maxSetMembers keys.
-//
-// owned holds the full names of s's keyed maps that no other state shares,
-// which apply changes in place, and apply adds each map it copies. Copying a
-// map once, rather than for each state key, keeps applying a change, or a
-// path's changes to one state, linear in their state keys.
-func (sc *scope) apply(s *state, set map[string]jsontext.Value, undo *[]edit, owned map[string]bool) map[string]bool {
-	open := map[*binding]bool{} // the "*" maps the change writes to
-	for key, raw := range set {
+func (s *state) get(sc *scope, name string) (any, bool) {
+	b := sc.byName[name]
+	if b == nil || !s.inUse(sc, b) {
+		return nil, false
+	}
+	if b.v.Per != "cast" {
+		return s.value(b, ""), true
+	}
+	m := make(map[string]any, len(s.cast))
+	for _, id := range s.cast {
+		m[id] = s.value(b, id)
+	}
+	return m, true
+}
+
+// Decode each list into a fresh slice. Reusing its backing array could
+// change the scene on the parent and on other branches.
+func (m *Message) sceneList(key string, before []string) []string {
+	if raw := m.Set[key]; raw != nil {
+		var ids []string
+		if json.Unmarshal(raw, &ids) == nil {
+			return ids
+		}
+	}
+	return before
+}
+
+func (pl *Play) apply(s *state, m *Message, owned *ownership) {
+	sc := pl.scope
+	if m.Parent == "" {
+		s.opening, s.roundID = m.Opening, m.ID
+	}
+	for key, raw := range m.Set {
 		switch key {
 		case "scene.location":
-			var loc string
-			if json.Unmarshal(raw, &loc) == nil {
-				record(undo, edit{name: key, old: s.location, had: true})
-				s.location = loc
-			}
-		case "scene.present":
-			var ids []string
-			if json.Unmarshal(raw, &ids) == nil {
-				record(undo, edit{name: key, old: s.present, had: true})
-				// scene.present keeps the cast's characters, once each, in
-				// cast order.
-				in := index(ids)
-				s.present = slices.DeleteFunc(slices.Clone(sc.cast), func(id string) bool {
-					_, ok := in[id]
-					return !ok
-				})
-			}
+			_ = json.Unmarshal(raw, &s.location)
+		case "scene.present", "scene.players":
+			// Join in player order first, regardless of map order (Format 11.2).
 		default:
-			b, k, ok := sc.variable(key)
+			b, _, ok := sc.openingVariable(key)
 			if !ok {
 				continue
 			}
-			x, ok := value(b.v, b.values, raw)
-			if !ok {
-				continue
-			}
-			if k == "" {
-				record(undo, edit{name: b.name, old: s.values[b.name], had: true})
-				s.values[b.name] = x
-				continue
-			}
-			// A keyed map another state may share is copied, so that state
-			// isn't changed.
-			m := s.values[b.name].(map[string]any)
-			if !owned[b.name] {
-				m = maps.Clone(m)
-				owned[b.name] = true
-			}
-			old, had := m[k]
-			record(undo, edit{name: b.name, key: k, old: old, had: had})
-			if b.v.Per.Any && isZero(b.v, x) {
-				// A "*" map's key that holds the default is removed (Format
-				// 8.3).
-				delete(m, k)
-			} else {
-				m[k] = x
-			}
-			s.values[b.name] = m
-			if b.v.Per.Any {
-				open[b] = true
+			if x, ok := decodeValue(b.v, b.values, raw, false); ok {
+				writable(&s.values, &owned.values)
+				s.values[key] = x
 			}
 		}
 	}
-	over := map[string]bool{}
-	for b := range open {
-		if len(s.values[b.name].(map[string]any)) > maxSetMembers {
-			over[b.name] = true
+	if m.Set["scene.players"] != nil {
+		s.players = m.sceneList("scene.players", s.players)
+		s.join(sc, s.players, true, owned)
+	}
+	if m.Set["scene.present"] != nil {
+		s.present = m.sceneList("scene.present", s.present)
+		s.join(sc, s.present, false, owned)
+		for _, id := range s.present {
+			if sc.all.characters[id] != nil && !s.appeared[id] {
+				writable(&s.appeared, &owned.appeared)
+				s.appeared[id] = true
+			}
 		}
 	}
-	return over
-}
-
-func record(undo *[]edit, e edit) {
-	if undo != nil {
-		*undo = append(*undo, e)
+	if len(m.Content) > 0 {
+		s.content(m, owned)
 	}
-}
-
-// revert puts back what undo records, latest first, changing the keyed maps
-// in place: apply owned the maps it recorded edits to.
-func (s *state) revert(undo []edit) {
-	for _, e := range slices.Backward(undo) {
-		switch {
-		case e.name == "scene.location":
-			s.location = e.old.(string)
-		case e.name == "scene.present":
-			s.present = e.old.([]string)
-		case e.key == "":
-			s.values[e.name] = e.old
-		case e.had:
-			s.values[e.name].(map[string]any)[e.key] = e.old
-		default:
-			delete(s.values[e.name].(map[string]any), e.key)
+	if m.Set["scene.players"] != nil {
+		s.player = ""
+		for _, id := range s.players {
+			if s.player == "" || s.spoken[id] > s.spoken[s.player] {
+				s.player = id
+			}
 		}
 	}
+	var drop []string
+	for _, ref := range m.Drop {
+		if id, ok := strings.CutPrefix(ref, "session/"); ok {
+			if s.entries != nil {
+				drop = append(drop, id)
+			}
+		} else if sc.entryRefs[ref] && !s.dropped[ref] {
+			writable(&s.dropped, &owned.dropped)
+			s.dropped[ref] = true
+		}
+	}
+	if len(drop) > 0 || len(m.Entries) > 0 {
+		s.entries = &entryBatch{s.entries, m.ID, m.Entries, drop}
+	}
 }
 
-// value returns the value of b's variable in s, at the key k when it is
-// keyed: for a key a "*" map doesn't have, the default (Format 8.3).
-func (s *state) value(b *binding, k string) any {
-	x := s.values[b.name]
-	if k == "" {
-		return x
+// Format 9, 10.1, 11.1. A player who leaves can still be the most recent
+// speaker after rejoining, even if someone else spoke in the meantime.
+func (s *state) content(m *Message, owned *ownership) {
+	switch m.From {
+	case "player":
+		if s.round == 0 || s.replied {
+			s.round++
+			s.roundID = m.ID
+			s.beforeTurnAt, s.turnAt = s.lastAt, m.At
+			s.replied = false
+		}
+		s.playerAt = m.At
+		if m.Char != "" {
+			if s.speeches == 0 || s.spoken[m.Char] != s.speeches {
+				writable(&s.spoken, &owned.spoken)
+				s.speeches++
+				s.spoken[m.Char] = s.speeches
+			}
+			if slices.Contains(s.players, m.Char) {
+				s.player = m.Char
+			}
+		}
+	case "model":
+		s.replied = true
 	}
-	if x, ok := x.(map[string]any)[k]; ok {
-		return x
-	}
-	return zero(b.v)
+	s.lastAt = m.At
 }
 
-// clone returns a copy of s that applying changes to doesn't change s.
-func (s *state) clone() *state {
-	c := *s
-	c.values = maps.Clone(s.values)
-	return &c
+// First find the message that last added each live entry. Then read only
+// those additions, in order (Format 11.3). Walking forward bounds the map
+// by the number of additions, even if millions of drops name absent entries.
+func (s *state) sessionEntries() ([]Entry, map[string]string) {
+	if s.entries == nil {
+		return nil, nil
+	}
+	var path []*entryBatch
+	for b := s.entries; b != nil; b = b.before {
+		path = append(path, b)
+	}
+	at := map[string]string{}
+	for _, b := range slices.Backward(path) {
+		for _, id := range b.drop {
+			delete(at, id)
+		}
+		for i := range b.add {
+			at[b.add[i].ID] = b.message
+		}
+	}
+	out := make([]Entry, 0, len(at))
+	for _, b := range slices.Backward(path) {
+		for i := range b.add {
+			if id, ok := at[b.add[i].ID]; ok && id == b.message {
+				out = append(out, b.add[i])
+			}
+		}
+	}
+	return out, at
 }

@@ -1,0 +1,219 @@
+{
+  "description": "After a revision the last compatible write wins, or the current default. One wrong member invalidates the whole inventory write. A removed speaker or location still has an ID (Format 8.6, 9, 10.2, 11.6).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "variables": [
+          {
+            "id": "hp",
+            "type": "bool",
+            "description": "d",
+            "initial": true
+          },
+          {
+            "id": "mood",
+            "type": "string",
+            "description": "d",
+            "initial": "calm"
+          },
+          {
+            "id": "suspect",
+            "type": "character",
+            "description": "d"
+          },
+          {
+            "id": "bag",
+            "type": "int",
+            "description": "d",
+            "per": "*",
+            "initial": {
+              "lamp": 2
+            }
+          },
+          {
+            "id": "trust",
+            "type": "int",
+            "per": "cast",
+            "description": "Trust."
+          }
+        ]
+      }
+    ],
+    "id": "st1",
+    "name": "Now",
+    "version": "2"
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        }
+      ],
+      "story": {
+        "id": "st1",
+        "name": "Before",
+        "version": "1"
+      }
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "opening": "old",
+        "content": [
+          {
+            "speaker": "bea",
+            "text": "You're late."
+          }
+        ],
+        "set": {
+          "scene.location": "attic",
+          "scene.present": [
+            "you",
+            "ann",
+            "bea"
+          ],
+          "scene.players": [
+            "you"
+          ],
+          "state.hp": 5,
+          "state.mood": "tense",
+          "state.gone": "x",
+          "characters.bea.nerve": 3,
+          "state.suspect": "bea",
+          "state.bag": {
+            "book": 1
+          }
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Sorry."
+          }
+        ],
+        "set": {
+          "state.hp": false,
+          "state.mood": 7,
+          "state.bag": {
+            "book": 2,
+            "lamp": "on"
+          }
+        },
+        "drop": [
+          "characters/bea/secret",
+          "session/never"
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "model",
+        "char": "bea",
+        "content": [
+          {
+            "text": "Quiet."
+          }
+        ],
+        "entries": [
+          {
+            "id": "old",
+            "text": "old",
+            "knownBy": "everyone",
+            "when": "state.gone == 'x' || true"
+          },
+          {
+            "id": "wrong_type",
+            "text": "wrong_type",
+            "knownBy": "everyone",
+            "when": "state.hp == 5 || true"
+          },
+          {
+            "id": "new",
+            "text": "new",
+            "knownBy": "everyone",
+            "when": "state.hp == false"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "state",
+      "at": "1",
+      "absent": [
+        "state.gone",
+        "characters.bea.nerve",
+        "state.trust.bea"
+      ],
+      "expect": {
+        "state.hp": true,
+        "state.mood": "tense",
+        "scene.location": "attic",
+        "scene.present": [
+          "you",
+          "ann",
+          "bea"
+        ]
+      }
+    },
+    {
+      "type": "state",
+      "at": "2",
+      "expect": {
+        "state.hp": false,
+        "state.mood": "tense",
+        "state.bag": {
+          "book": 1
+        }
+      }
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{scene.location}} | {{scene.present}} | {{state.suspect}}",
+      "expect": "attic | Pat, Ann, bea | bea"
+    },
+    {
+      "type": "condition",
+      "at": "1",
+      "expr": "opening == 'old' && scene.location == 'attic' && 'bea' in scene.present",
+      "expect": true
+    },
+    {
+      "type": "active",
+      "at": "3",
+      "for": "ann",
+      "name": "uncheckable session conditions are false even with || true",
+      "expect": [
+        "session/new"
+      ]
+    }
+  ]
+}

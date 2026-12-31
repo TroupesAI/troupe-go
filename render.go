@@ -1,259 +1,260 @@
 package troupe
 
 import (
-	"fmt"
+	"bytes"
+	"cmp"
 	"maps"
-	"math/rand/v2"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/TroupesAI/troupe-go/internal/macro"
 )
 
 // RenderContext is where author text is rendered (Format 9).
 type RenderContext struct {
-	// State is the state the macros read, a state of the play: at the
-	// message the text is in, or elsewhere at the evaluation point, the
-	// session's head, or the initial state when there is no head (Format 9).
-	// {{player}} comes from it too.
 	State State
-	// Char is the character {{char}} means: a part's speaker, the character
-	// the text belongs to, or the one the message being written is for. ""
-	// means none.
+	// Char is the recipient, or the cast member for cast notes. A
+	// character's own text always uses that character.
 	Char string
-	// Narrator reports whether the text is for a message written for the
-	// narrator, so {{char}}, without Char, renders as NarratorName gives it.
+	// Narrator means the text is for the narrator. With neither Char nor
+	// Narrator, no message is being written.
 	Narrator bool
-	// Owner is the text's owner, which own means: a character, world or
-	// scenario ID, or "session" or "" for a session entry, which has none
-	// (Format 8.2).
+	// Owner is the qualified owner as ActiveEntry gives it.
 	Owner string
+	// EntryID distinguishes entries drawing random options in the same round.
+	EntryID string
 }
 
-// Render returns author text with its macros resolved (Format 9): the texts
-// of a story, and of a session's characters, worlds and entries, where
-// macros resolve. A message part's text is RenderParts's to show, since a
-// player's or model's words are used as written. r chooses each pick's
-// option, so rendering is reproducible from the caller's source.
-//
-// Text between {{ and }} that is no macro, or that names an undeclared
-// variable, is left as written; a declared variable with nothing to show
-// renders as nothing.
-func (pl *Play) Render(text string, c RenderContext, r *rand.Rand) string {
-	sc := pl.scope
-	own := sc.all.ownOf(sc.scenario, c.Owner)
-	tokens, _ := macro.Parse(text)
-	var b strings.Builder
+// Render resolves macros in author text (Format 9). Entry texts use
+// draws to share choices across replies in a round. Text added by a
+// message is literal, including entries owned by "session".
+func (pl *Play) Render(text string, c RenderContext, draws *Draws) string {
+	if c.Owner == "session" {
+		return text
+	}
+	key := drawKey{round: c.State.s.roundID, ref: c.Owner + "/" + c.EntryID}
+	index := 0
+	result, _ := pl.render(text, c, func(n int) int {
+		if draws.choices == nil {
+			draws.choices = map[drawKey][]int{}
+		}
+		options := draws.choices[key]
+		if index == len(options) {
+			options = append(options, draws.Random(n))
+			draws.choices[key] = options
+		}
+		index++
+		return options[index-1]
+	}, false)
+	return result
+}
+
+func (pl *Play) render(text string, c RenderContext, draw func(int) int, opening bool) (string, bool) {
+	if !strings.Contains(text, "{{") && !strings.Contains(text, `\`) {
+		return text, true
+	}
+	tokens, invalid := macro.Parse(text)
+	if invalid {
+		return text, false
+	}
+	if char, ok := strings.CutPrefix(c.Owner, "characters/"); ok {
+		c.Char = char
+	}
+	// Each substitution, including a whole option, fits or is omitted.
+	// Give up on a large map as soon as it exceeds the remaining budget
+	// and skip repeats that can't fit either (Format 9).
+	out := expansion{remaining: 20000}
+	skipped := map[string]int{}
+	complete := true
 	for _, t := range tokens {
-		switch t.Kind {
-		case macro.Text:
-			b.WriteString(t.Text)
-		case macro.Char:
-			switch {
-			case c.Char != "":
-				b.WriteString(sc.characterName(c.Char))
-			case c.Narrator:
-				b.WriteString(sc.narratorName())
-			default:
-				b.WriteString(t.Text)
+		if t.Kind == macro.Text {
+			_, _ = out.WriteString(t.Text)
+			continue
+		}
+		start, left := out.Len(), out.remaining
+		if t.Kind == macro.Random {
+			option := t.Options[draw(len(t.Options))]
+			for _, inner := range option {
+				if !c.append(&out, inner, skipped) {
+					break
+				}
 			}
-		case macro.Player:
-			if p := c.State.s.player; p != "" {
-				b.WriteString(sc.characterName(p))
-			} else {
-				b.WriteString(t.Text)
+		} else {
+			c.append(&out, t, skipped)
+		}
+		if out.remaining < 0 {
+			if opening {
+				return "", false
 			}
-		case macro.Location:
-			if l := sc.all.locations[c.State.s.location]; l != nil {
-				b.WriteString(l.Name)
-			} else {
-				b.WriteString(c.State.s.location)
-			}
-		case macro.Present:
-			b.WriteString(sc.characterNames(c.State.s.present))
-		case macro.Pick:
-			b.WriteString(t.Options[r.IntN(len(t.Options))])
-		case macro.State, macro.Own:
-			name, v, below, ok := sc.all.declared(sc.scenario, own, t.Kind == macro.Own, t.Path)
-			if !ok {
-				b.WriteString(t.Text)
-				continue
-			}
-			b.WriteString(sc.renderAt(c, v, c.State.s.values[name], below))
+			out.Truncate(start)
+			out.remaining = left
+			complete = false
 		}
 	}
-	return b.String()
+	return out.String(), complete
 }
 
-// RenderParts returns m's parts as they are shown (Format 9), given this
-// play's state before m, as KnownBy and Apply take it. In a root made from
-// an opening, their text and alt resolve at the root, with each part's
-// speaker as {{char}} and own meaning state; r chooses a pick's option,
-// though a root has its picks chosen already (Format 11.1). Any other message
-// is a player's or a model's words, used as written, so no state leaks
-// through model output or prompt attacks (Format Appendix C).
-func (pl *Play) RenderParts(before State, m *Message, r *rand.Rand) []Part {
-	return pl.renderParts(pl.Apply(before, m), m, r)
+type expansion struct {
+	bytes.Buffer
+	remaining int
 }
 
-// renderParts returns m's parts as they are shown, given the state at m.
-func (pl *Play) renderParts(at State, m *Message, r *rand.Rand) []Part {
-	parts := slices.Clone(m.Content)
-	if m.Parent != "" || m.Opening == "" {
-		return parts
+func (e *expansion) put(text string) bool {
+	e.remaining -= utf8.RuneCountInString(text)
+	if e.remaining < 0 {
+		return false
 	}
-	for i := range parts {
-		c := RenderContext{State: at, Char: parts[i].Speaker, Owner: pl.scope.scenario.ID}
-		parts[i].Text = pl.Render(parts[i].Text, c, r)
-		parts[i].Alt = pl.Render(parts[i].Alt, c, r)
-	}
-	return parts
+	_, _ = e.WriteString(text)
+	return true
 }
 
-// Escape returns text written so that, where macros resolve, it resolves to
-// exactly text: each \ as \\ and each {{ as \{{ (Format 9). A writer escapes
-// a player's or a model's words before putting them into a session's
-// characters, worlds or entries, in the fields where macros resolve, such as
-// a description or an entry's text, but not in those used as written, such
-// as a name.
+func (c RenderContext) append(out *expansion, t macro.Token, skipped map[string]int) bool {
+	left := out.remaining
+	if limit, ok := skipped[t.Text]; ok && left <= limit {
+		out.remaining = -1
+		return false
+	}
+	ok := c.write(out, t)
+	if !ok {
+		// A later substitution can have more room if this one was
+		// inside a random option that gets omitted.
+		skipped[t.Text] = left
+	}
+	return ok
+}
+
+func (c RenderContext) write(out *expansion, t macro.Token) bool {
+	s := c.State
+	switch t.Kind {
+	case macro.Char:
+		if c.Char != "" {
+			return out.put(s.characterName(c.Char))
+		}
+		if c.Narrator {
+			return out.put(s.scope.narratorName())
+		}
+	case macro.Player:
+		if s.s.player != "" {
+			return out.put(s.characterName(s.s.player))
+		}
+	case macro.Location:
+		if l := s.scope.all.locations[s.s.location]; l != nil {
+			return out.put(l.Name)
+		}
+		return out.put(s.s.location)
+	case macro.Present, macro.Players:
+		ids := s.s.present
+		if t.Kind == macro.Players {
+			ids = s.s.players
+		}
+		for i, id := range ids {
+			if i > 0 && !out.put(", ") || !out.put(s.characterName(id)) {
+				return false
+			}
+		}
+		return true
+	case macro.State:
+		prefix := ""
+		if t.Path[0] == "own" {
+			prefix = strings.ReplaceAll(c.Owner, "/", ".") + "."
+		}
+		b := s.scope.byName[fullName(t.Path, prefix)]
+		if b == nil {
+			return true
+		}
+		var x any
+		if t.KeyAt != 0 || t.Computed != "" {
+			x = s.lookup(b, t.Key, t.Computed, c.Char)
+		} else {
+			x, _ = s.s.get(s.scope, b.name)
+		}
+		return s.renderValue(out, b.v, x)
+	}
+	return out.put(t.Text)
+}
+
+// Escape quotes text so that resolving macros preserves it literally
+// (Format 9).
 func Escape(text string) string {
 	return escaper.Replace(text)
 }
 
-// escaper escapes in one left-to-right pass, so {{{ is \{{{.
 var escaper = strings.NewReplacer(`\`, `\\`, "{{", `\{{`)
 
-// RenderValue returns x, a value of the variable v, as a macro shows it
-// (Format 9): its label, else the name of the character it is the ID of, else
-// that of the location, else as written, with a number in decimal. x is a
-// value as State.Get gives it, or one member of a set; a whole set renders as
-// its members joined by ", ".
-//
-// A character's name shows even while the character is a spoiler
-// (State.Spoilers), so a caller showing players a value checks it against
-// them first. v isn't nil: the scene's values have no variable, so
-// State.Within names its location, and Cast its characters.
-func (pl *Play) RenderValue(v *Variable, x any) string {
-	return pl.scope.render(v, x)
+// RenderValue shows a variable value as a macro would (Format 9), including
+// unrevealed character names. x is a value from State.Get or a set member.
+func (s State) RenderValue(v *Variable, x any) string {
+	out := expansion{remaining: math.MaxInt}
+	s.renderValue(&out, v, x)
+	return out.String()
 }
 
-// RenderKey returns key, a keyed variable's key as StateKey.Key gives it, as
-// a macro shows it (Format 9): the name of the character it is the ID of,
-// spoiler or not, else the key with its underscores as spaces.
-func (pl *Play) RenderKey(key string) string {
-	return pl.scope.renderKey(key)
+// RenderKey shows a cast key as a character name and an inventory key as
+// written (Format 9).
+func (s State) RenderKey(v *Variable, key string) string {
+	if v.Per == "cast" {
+		return s.characterName(key)
+	}
+	return key
 }
 
-// renderAt renders the part of a variable's value x that the path's segments
-// below the variable name: x itself, or a keyed variable's key, where char
-// and player mean the macros' characters (Format 9). It renders as nothing when
-// there is nothing there: an absent key, a path below a value that isn't a
-// map, or a variable whose owner isn't in use, which the state doesn't hold.
-func (sc *scope) renderAt(c RenderContext, v *Variable, x any, below []string) string {
-	if x == nil || len(below) > 1 {
-		return ""
-	}
-	m, keyed := x.(map[string]any)
-	if len(below) == 0 {
-		if keyed {
-			return sc.renderMap(v, m)
-		}
-		return sc.render(v, x)
-	}
-	if !keyed {
-		return ""
-	}
-	key := below[0]
-	switch key {
-	case "char":
-		key = c.Char
-	case "player":
-		key = c.State.s.player
-	}
-	if y, ok := m[key]; ok && key != "" {
-		return sc.render(v, y)
-	}
-	return ""
-}
-
-// render renders a value of v (Format 9): a label, a character's name, a
-// location's name, or as written; numbers in decimal; lists joined by ", ".
-func (sc *scope) render(v *Variable, x any) string {
+func (s State) renderValue(out *expansion, v *Variable, x any) bool {
 	switch x := x.(type) {
 	case bool:
-		return sc.word(v, strconv.FormatBool(x))
+		return out.put(s.word(v, strconv.FormatBool(x)))
 	case int64:
-		return strconv.FormatInt(x, 10)
+		return out.put(strconv.FormatInt(x, 10))
 	case string:
-		return sc.word(v, x)
+		return out.put(s.word(v, x))
 	case []string:
-		words := make([]string, len(x))
-		for i, s := range x {
-			words[i] = sc.word(v, s)
+		for i, item := range x {
+			if i > 0 && !out.put(", ") || !out.put(s.word(v, item)) {
+				return false
+			}
 		}
-		return strings.Join(words, ", ")
+	case map[string]any:
+		keys := s.s.cast
+		if v.Per == "*" {
+			keys = slices.Sorted(maps.Keys(x))
+		}
+		for i, key := range keys {
+			if i > 0 && !out.put(", ") || !out.put(s.RenderKey(v, key)) || !out.put(": ") || !s.renderValue(out, v, x[key]) {
+				return false
+			}
+		}
 	}
-	// Only a variable of a type the spec doesn't define holds anything else.
-	return fmt.Sprint(x)
+	return true
 }
 
-// renderMap renders a keyed variable's value as "Name: value" pairs, in the
-// order of its keys: the cast's, the list's, or code point order for a "*"
-// map (Format 8.3).
-func (sc *scope) renderMap(v *Variable, m map[string]any) string {
-	keys := sc.keys(v)
-	if v.Per.Any {
-		keys = slices.Sorted(maps.Keys(m))
-	}
-	pairs := make([]string, 0, len(keys))
-	for _, k := range keys {
-		pairs = append(pairs, sc.renderKey(k)+": "+sc.render(v, m[k]))
-	}
-	return strings.Join(pairs, ", ")
-}
-
-func (sc *scope) renderKey(k string) string {
-	if c := sc.all.characters[k]; c != nil {
-		return c.Name
-	}
-	return strings.ReplaceAll(k, "_", " ")
-}
-
-// word renders a string value: its label, else the name of the character it
-// is the ID of, else that of the location, else the string.
-func (sc *scope) word(v *Variable, s string) string {
-	if label, ok := v.Labels[s]; ok {
+func (s State) word(v *Variable, text string) string {
+	if label, ok := v.Labels[text]; ok && (v.Values == nil || slices.Contains(v.Values, text)) {
 		return label
 	}
-	if c := sc.all.characters[s]; c != nil {
-		return c.Name
+	if v.Type == "character" {
+		return s.characterName(text)
 	}
-	if l := sc.all.locations[s]; l != nil {
-		return l.Name
-	}
-	return s
+	return text
 }
 
-func (sc *scope) characterName(id string) string {
-	if c := sc.all.characters[id]; c != nil {
-		return c.Name
-	}
-	return id
-}
-
-func (sc *scope) characterNames(ids []string) string {
-	names := make([]string, len(ids))
-	for i, id := range ids {
-		names[i] = sc.characterName(id)
-	}
-	return strings.Join(names, ", ")
-}
-
-// narratorName returns what text calls the narrator (Format 6).
 func (sc *scope) narratorName() string {
-	if sc.scenario.NarratorName != "" {
-		return sc.scenario.NarratorName
+	return cmp.Or(sc.scenario.NarratorName, "the narrator")
+}
+
+func validMacros(text string, scenario *Scenario, n *names, own ownVars, allowRandom bool) bool {
+	if !strings.Contains(text, "{{") {
+		return true
 	}
-	return "the narrator"
+	tokens, invalid := macro.Parse(text)
+	if invalid {
+		return false
+	}
+	for t := range macro.All(tokens) {
+		if t.Kind == macro.Random && !allowRandom || t.Kind == macro.State && declaredVariable(t.Path, scenario, n, own) == nil {
+			return false
+		}
+	}
+	return true
 }

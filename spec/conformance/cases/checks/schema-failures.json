@@ -1,12 +1,32 @@
 {
-  "description": "Schema failures (Format 8, 15.3): a chance that isn't an integer from 0 to 100, an out-of-range priority, a position other than system or context, an entry with both position and depth, oneWay on a string variable, an entry without text, an empty keyword, a knownBy item that isn't an ID, a per list item that isn't a key, a duplicate in by, and a max naming a variable are each SCHEMA; every check runs on the document as written, so the knownBy item is also UNKNOWN_CHARACTER (Format 15.3)",
+  "description": "Schema failures in cast members, entries, variables and media (Format 4, 6.1, 7, 8.1, 8.3, 12.2, 15.3).",
   "story": {
     "kind": "story",
     "characters": [
       {
         "id": "a",
         "name": "Ann",
-        "description": "Ann."
+        "description": "Ann.",
+        "images": [
+          {
+            "tags": [
+              "sad"
+            ]
+          },
+          {
+            "src": "data:image/png;base64,AAAA"
+          },
+          {
+            "src": "data:image/png;base64,AAAA",
+            "tags": []
+          },
+          {
+            "src": "data:audio/mp4;base64,AAAA",
+            "tags": [
+              "sad"
+            ]
+          }
+        ]
       }
     ],
     "scenarios": [
@@ -15,7 +35,7 @@
         "entries": [
           {
             "id": "lucky",
-            "chance": 0.5,
+            "chance": -1,
             "text": "Lucky."
           },
           {
@@ -59,7 +79,9 @@
           }
         ],
         "cast": [
-          {},
+          {
+            "player": true
+          },
           {
             "character": "a"
           }
@@ -75,7 +97,7 @@
             "id": "rep",
             "type": "int",
             "per": [
-              "Watch",
+              "watch",
               "guild"
             ],
             "description": "d"
@@ -94,6 +116,75 @@
             "type": "int",
             "max": "rep",
             "description": "a bound naming a variable"
+          },
+          {
+            "id": "colour",
+            "type": "enum",
+            "description": "d"
+          },
+          {
+            "id": "flag",
+            "type": "bool",
+            "values": [
+              "yes"
+            ],
+            "description": "d"
+          },
+          {
+            "id": "count",
+            "type": "int",
+            "labels": {
+              "1": "One"
+            },
+            "description": "d"
+          },
+          {
+            "id": "name",
+            "type": "string",
+            "min": 0,
+            "description": "d"
+          },
+          {
+            "id": "items",
+            "type": "int",
+            "per": "*",
+            "initial": 1,
+            "description": "d"
+          }
+        ],
+        "openings": [
+          {
+            "id": "o",
+            "content": [
+              {
+                "type": "audio",
+                "src": "data:video/mp4;base64,AAAA"
+              },
+              {
+                "type": "video",
+                "src": "data:audio/mp4;base64,AAAA"
+              },
+              {
+                "type": "image",
+                "src": "data:video/mp4;base64,AAAA"
+              },
+              {
+                "type": "audio",
+                "src": "data:audio/mp3;base64,AAAA"
+              },
+              {
+                "type": "video",
+                "src": "data:video/webm;base64,AA="
+              },
+              {
+                "type": "audio",
+                "src": "data:audio/wav;base64,AA=A"
+              },
+              {
+                "type": "audio",
+                "alt": "No sound."
+              }
+            ]
           }
         ]
       }
@@ -104,10 +195,13 @@
       "type": "check",
       "expect": {
         "codes": [
-          "SCHEMA",
-          "UNKNOWN_CHARACTER"
+          "SCHEMA"
         ],
         "includes": [
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/cast/0"
+          },
           {
             "code": "SCHEMA",
             "at": "/scenarios/0/entries/0/chance"
@@ -122,10 +216,6 @@
           },
           {
             "code": "SCHEMA",
-            "at": "/scenarios/0/entries/3/knownBy/0"
-          },
-          {
-            "code": "UNKNOWN_CHARACTER",
             "at": "/scenarios/0/entries/3/knownBy/0"
           },
           {
@@ -150,7 +240,7 @@
           },
           {
             "code": "SCHEMA",
-            "at": "/scenarios/0/variables/1/per/0"
+            "at": "/scenarios/0/variables/1/per"
           },
           {
             "code": "SCHEMA",
@@ -159,6 +249,70 @@
           {
             "code": "SCHEMA",
             "at": "/scenarios/0/variables/3/max"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/variables/4"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/variables/5/values"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/variables/6/labels"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/variables/7/min"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/variables/8/initial"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/characters/0/images/0"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/characters/0/images/1"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/characters/0/images/2/tags"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/characters/0/images/3/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/0/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/1/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/2/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/3/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/4/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/5/src"
+          },
+          {
+            "code": "SCHEMA",
+            "at": "/scenarios/0/openings/0/content/6"
           }
         ]
       }

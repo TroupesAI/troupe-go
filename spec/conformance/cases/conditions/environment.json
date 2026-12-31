@@ -1,0 +1,193 @@
+{
+  "description": "Variables, the scene and owners in the conditions of the Lantern Heist (Format 8.2, 10, Appendix B).",
+  "note": "At 4 the bell is 7 and Kai's trust is 50. On branch 3 Kai has left and his nerve is 1.",
+  "storyFile": "../../../examples/lantern-heist/story.json",
+  "sessionFile": "../../../examples/lantern-heist/session.jsonl",
+  "tests": [
+    {
+      "type": "condition",
+      "name": "one player turn on the path",
+      "at": "4",
+      "expr": "round == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "opening is the path root's opening",
+      "at": "4",
+      "expr": "opening == 'rooftop_briefing'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "4",
+      "expr": "scenario == 'heist' && self == 'heist'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "4",
+      "expr": "size(scene.players) == 1 && player in scene.players && player == 'boss'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "Kai owns the condition even when the reply is for Elena",
+      "at": "3",
+      "char": "elena",
+      "self": "kai",
+      "expr": "char == 'kai' && self == 'kai' && own.nerve == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the narrator also reads Kai as char in his entry on branch 4",
+      "at": "4",
+      "self": "kai",
+      "expr": "char == 'kai' && own.nerve == 0",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "only a character or world can use own",
+      "expr": "own.bell == state.bell",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "scene.within includes the location and its ancestors",
+      "at": "4",
+      "expr": "size(scene.within) == 2 && 'rooftops' in scene.within && 'manor' in scene.within",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the narrator at the head",
+      "expr": "char == '' && scene.location == 'rooftops'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "3",
+      "expr": "!('kai' in scene.present) && 'boss' in scene.present && 'elena' in scene.present",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a computed key is read with brackets",
+      "at": "4",
+      "char": "kai",
+      "expr": "state.trust[char] == 50 && state.trust.elena == 70 && state.trust.boss == 50",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "4",
+      "expr": "state.bell == 7 && state.bell != 8 && state.trust.kai >= 50 && state.bell > 6",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the confess entry's condition",
+      "at": "4",
+      "expr": "state.trust.kai >= 80",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "2",
+      "expr": "state.approach == 'quiet' && !characters.elena.key_revealed",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the opening has no timestamp",
+      "at": "2",
+      "expr": "elapsed == elapsed",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "players and offstage characters still have cast keys",
+      "at": "3",
+      "expr": "state.trust[player] == 50 && 'boss' in state.trust && size(state.trust) == 3",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "conditions must be bool",
+      "expr": "state.bell",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "undeclared variables fail the type check",
+      "expr": "state.nope == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "no escaped identifiers",
+      "expr": "characters.`kai`.nerve == 1",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "a character cannot read scenario state",
+      "self": "kai",
+      "expr": "state.bell == 7",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "even a character's own variable needs own",
+      "self": "kai",
+      "expr": "characters.kai.nerve == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "a world cannot read character state",
+      "self": "veyra",
+      "expr": "characters.kai.nerve == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "a world reads the recipient and scene",
+      "self": "veyra",
+      "char": "elena",
+      "expr": "char == 'elena' && 'manor' in scene.within",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a session entry can read both",
+      "at": "3",
+      "self": "session",
+      "expr": "self == 'session' && characters.kai.nerve == 1 && state.bell == 6",
+      "expect": true
+    },
+    {
+      "type": "check",
+      "name": "B.2 and B.3 conform",
+      "expect": {
+        "codes": []
+      }
+    }
+  ]
+}

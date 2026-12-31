@@ -5,7 +5,7 @@
       "type": "parse",
       "name": "a story with a byte order mark",
       "kind": "story",
-      "text": "﻿{\"troupe\":\"0.15\",\"kind\":\"story\"}",
+      "text": "﻿{\"troupe\":\"0.16\",\"kind\":\"story\"}",
       "expect": {
         "codes": [
           "UNREADABLE"
@@ -16,7 +16,7 @@
       "type": "parse",
       "name": "a session with a byte order mark",
       "kind": "session",
-      "text": "﻿{\"troupe\":\"0.15\",\"kind\":\"session\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "text": "﻿{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hi.\"}]}\n",
       "expect": {
         "codes": [
           "UNREADABLE"
@@ -27,7 +27,7 @@
       "type": "parse",
       "name": "an empty line is UNREADABLE",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\"kind\":\"session\",\"scenario\":\"s\"}\n\n{\"id\":\"1\",\"from\":\"player\",\"content\":[{\"text\":\"Hi.\"}]}\n\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}\n\n",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hi.\"}]}\n\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}\n\n",
       "expect": {
         "codes": [
           "UNREADABLE"

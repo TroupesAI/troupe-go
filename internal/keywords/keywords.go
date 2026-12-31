@@ -2,135 +2,160 @@
 package keywords
 
 import (
-	"regexp"
+	"cmp"
+	"slices"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/TroupesAI/troupe-go/internal/regex"
+	"golang.org/x/text/unicode/norm"
 )
 
-// regexKeyword is the form of a regex keyword, /pattern/flags: its pattern is
-// the text between the first and the last /, line breaks included, and its
-// flags the letters after (Format 7.2).
-var regexKeyword = regexp.MustCompile(`(?s)^/(.+)/([a-z]*)$`)
-
-// anywhere are the scripts whose keywords match anywhere, not only as words.
-var anywhere = []*unicode.RangeTable{
-	unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul,
-	unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar, unicode.Tibetan,
-}
-
-// lineBreaks writes every line break as \n.
-var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n")
-
-// Text is scanned text as keywords match it.
-type Text struct {
-	text   string // every line break, \r\n, a lone \r, U+2028 and U+2029, written as \n (Format 7.2)
-	folded string // text, case folded
-	// words are the words of folded: its longest runs of letters, marks and
-	// numbers. No characters that case folding relates are one a letter,
-	// mark or number and the other not, so these are the words of text,
-	// folded.
-	words map[string]bool
-}
-
-// NewText returns s as keywords match it. Scanned text is converted once,
-// before any keyword is matched against it.
-func NewText(s string) Text {
-	t := Text{text: lineBreaks.Replace(s), words: map[string]bool{}}
-	t.folded = fold(t.text)
-	for w := range strings.FieldsFuncSeq(t.folded, func(r rune) bool { return !isWord(r) }) {
-		t.words[w] = true
-	}
-	return t
-}
-
-// Keyword is a compiled keyword.
+// Keyword is a keyword folded for matching against folded text.
 type Keyword struct {
-	re    *regex.Regexp // a regex keyword
-	needs func() string // a text every match of re holds, case folded; "" for none known
-	// A plain keyword, case folded. One that is a word, only letters, marks
-	// and numbers, matches a word of the text. The empty keyword is one, and
-	// no word is empty.
-	folded         string
-	word, anywhere bool
+	text        string
+	left, right bool
 }
 
-// Compile compiles keyword. It fails only for a regex keyword that isn't valid
-// (Format 14).
-func Compile(keyword string) (*Keyword, error) {
-	if m := regexKeyword.FindStringSubmatch(keyword); m != nil {
-		re, err := regex.Compile(m[1], m[2])
-		if err != nil {
-			return nil, err
-		}
-		// Found on first use, since Check compiles keywords it never matches.
-		return &Keyword{re: re, needs: sync.OnceValue(func() string { return fold(re.Literal()) })}, nil
-	}
-	// A plain keyword matches ignoring case, by simple case folding: as a
-	// whole word, with no letter, mark or number right before or after it,
-	// unless it has a character of a script that matches anywhere.
-	k := &Keyword{folded: fold(keyword)}
-	k.anywhere = strings.IndexFunc(keyword, func(r rune) bool { return unicode.In(r, anywhere...) }) >= 0
-	k.word = !k.anywhere && strings.IndexFunc(keyword, func(r rune) bool { return !isWord(r) }) < 0
-	return k, nil
+// Compile removes one star from each end before folding.
+func Compile(s string) Keyword {
+	s, l := strings.CutPrefix(s, "*")
+	s, r := strings.CutSuffix(s, "*")
+	return Keyword{Fold(s), l, r}
 }
 
-// Match reports whether k matches anywhere in t. An empty plain keyword
-// matches nothing.
-func (k *Keyword) Match(t Text) bool {
-	switch {
-	case k.re != nil:
-		return strings.Contains(t.folded, k.needs()) && k.re.MatchString(t.text)
-	case k.word:
-		return t.words[k.folded]
-	case k.anywhere:
-		return strings.Contains(t.folded, k.folded)
+// Match reports whether a contiguous span of folded text matches k.
+func (k Keyword) Match(text string) bool {
+	if k.text == "" {
+		return false
 	}
 	for i := 0; ; {
-		j := strings.Index(t.folded[i:], k.folded)
+		j := strings.Index(text[i:], k.text)
 		if j < 0 {
 			return false
 		}
-		start, end := i+j, i+j+len(k.folded)
-		before, _ := utf8.DecodeLastRuneInString(t.folded[:start])
-		after, _ := utf8.DecodeRuneInString(t.folded[end:])
-		if (start == 0 || !isWord(before)) && (end == len(t.folded) || !isWord(after)) {
+		start := i + j
+		end := start + len(k.text)
+		if (k.left || boundary(text, start, true)) && (k.right || boundary(text, end, false)) {
 			return true
 		}
-		_, n := utf8.DecodeRuneInString(t.folded[start:])
-		i = start + n
+		i = start + 1
 	}
 }
 
-// fold returns s with each character as the least of those simple case
-// folding relates it to, so two strings fold alike exactly when they are
-// equal ignoring case (Format 7.2).
-func fold(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if r < utf8.RuneSelf {
-			if 'a' <= r && r <= 'z' {
-				r -= 'a' - 'A'
-			}
-			b.WriteRune(r)
-			continue
+func boundary(text string, i int, start bool) bool {
+	left, _ := utf8.DecodeLastRuneInString(text[:i])
+	right, _ := utf8.DecodeRuneInString(text[i:])
+	if !start && unicode.IsMark(right) || start && unicode.Is(unicode.Hangul, left) && unicode.Is(unicode.Hangul, right) {
+		return false
+	}
+	return !word(left) || !word(right) || free(left) || free(right)
+}
+
+func word(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r)
+}
+
+func free(r rune) bool {
+	return r == 'ー' || r >= utf8.RuneSelf && unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Bopomofo,
+		unicode.Yi, unicode.Hangul, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar, unicode.Tibetan,
+		unicode.Tai_Le, unicode.New_Tai_Lue, unicode.Tai_Tham, unicode.Tai_Viet, unicode.Javanese,
+		unicode.Balinese, unicode.Batak, unicode.Cham)
+}
+
+// Fold applies keyword folding in the order specified by Format 7.2.
+func Fold(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Variation_Selector, r) {
+			return -1
 		}
+		return r
+	}, s)
+	return strings.Map(func(r rune) rune {
+		if r < utf8.RuneSelf {
+			if r >= 'a' && r <= 'z' {
+				return r - 'a' + 'A'
+			}
+			return r
+		}
+		switch r {
+		case '‘', '’', 'ʼ', '׳':
+			return '\''
+		case '‐':
+			return '-'
+		case '\u0640':
+			return -1
+		}
+		if (r >= 0x0591 && r <= 0x05c7 || r >= 0x0610 && r <= 0x06ed) && unicode.IsMark(r) {
+			return -1
+		}
+		// A representative of each simple-fold orbit suffices. Prefer
+		// letters to marks: U+0345 folds to a letter at a word boundary.
 		least := r
 		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			least = min(least, f)
+			if (f < least || unicode.IsMark(least)) && !unicode.IsMark(f) {
+				least = f
+			}
 		}
-		b.WriteRune(least)
-	}
-	return b.String()
+		return least
+	}, nfkc(s))
 }
 
-func isWord(r rune) bool {
-	if r < utf8.RuneSelf {
-		return 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9'
+// x/text inserts U+034F for stream safety after 30 non-starters.
+// Keep authored joiners, which are normalization boundaries, and redo
+// the ordering and composition across any inserted ones (Format 7.2).
+func nfkc(s string) string {
+	const joiner = "\u034f"
+	if strings.Contains(s, joiner) {
+		parts := strings.Split(s, joiner)
+		for i, part := range parts {
+			parts[i] = nfkc(part)
+		}
+		return strings.Join(parts, joiner)
 	}
-	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r)
+	folded := norm.NFKC.String(s)
+	if !strings.Contains(folded, joiner) {
+		return folded
+	}
+
+	type char struct {
+		r     rune
+		class uint8
+	}
+	d := norm.NFKD.String(s)
+	var chars []char
+	start := 0
+	order := func() {
+		slices.SortStableFunc(chars[start:], func(a, b char) int { return cmp.Compare(a.class, b.class) })
+	}
+	for i, r := range d {
+		if r == '\u034f' {
+			continue
+		}
+		class := norm.NFD.PropertiesString(d[i:]).CCC()
+		if class == 0 {
+			order()
+			start = len(chars) + 1
+		}
+		chars = append(chars, char{r, class})
+	}
+	order()
+	var out []rune
+	starter := -1
+	var last uint8
+	for _, c := range chars {
+		if starter >= 0 && (last == 0 || last < c.class) {
+			pair := norm.NFC.String(string(out[starter]) + string(c.r))
+			if r, n := utf8.DecodeRuneInString(pair); n == len(pair) {
+				out[starter] = r
+				continue
+			}
+		}
+		if c.class == 0 {
+			starter = len(out)
+		}
+		last = c.class
+		out = append(out, c.r)
+	}
+	return string(out)
 }

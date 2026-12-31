@@ -10,13 +10,13 @@ import (
 	"github.com/TroupesAI/troupe-go"
 )
 
-// A package written reads back with its sessions and every other file,
+// A package written reads back with its session and every other file,
 // including one nothing names, which a writer keeps (Format 12.3).
 func TestPackageWriter(t *testing.T) {
 	files := []struct{ path, content string }{
 		{"images/map.webp", "RIFF"},
-		{"story.json", `{"troupe":"0.15","kind":"story","name":"Heist","cover":"images/map.webp"}`},
-		{"sessions/a.troupe-session.jsonl", `{"troupe":"0.15","kind":"session","scenario":"s"}` + "\n"},
+		{"story.json", `{"troupe":"0.16","kind":"story","name":"Heist","cover":"images/map.webp"}`},
+		{"session.jsonl", `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}` + "\n"},
 		{"x.y/notes.txt", "kept"},
 	}
 	var buf bytes.Buffer
@@ -40,11 +40,8 @@ func TestPackageWriter(t *testing.T) {
 	if err != nil || p == nil || len(diags) > 0 {
 		t.Fatalf("ReadPackage: %v, %v", diags, err)
 	}
-	if p.Story.Cover != "images/map.webp" || !reflect.DeepEqual(p.Sessions, []string{"sessions/a.troupe-session.jsonl"}) || !reflect.DeepEqual(p.Files, []string{"images/map.webp", "x.y/notes.txt"}) {
-		t.Errorf("got the story %+v, sessions %v, files %v", p.Story, p.Sessions, p.Files)
-	}
-	if sessions, _, err := p.ReadSessions(); err != nil || sessions["sessions/a.troupe-session.jsonl"] == nil {
-		t.Errorf("ReadSessions: %v, %v", sessions, err)
+	if p.Story.Cover != "images/map.webp" || !p.SessionPackage || p.Session.Header.ID != "chat" || !reflect.DeepEqual(p.Files, []string{"images/map.webp", "x.y/notes.txt"}) {
+		t.Errorf("got the story %+v, session %v, files %v", p.Story, p.Session, p.Files)
 	}
 	r, err := p.Open("x.y/notes.txt")
 	if err != nil {
@@ -57,7 +54,7 @@ func TestPackageWriter(t *testing.T) {
 
 // PackageWriter refuses what would make no package: a name that isn't a
 // package path or that clashes with another file's, a package without
-// story.json, and one past its limits (Format 12.3, 14).
+// a root document, and one past its limits (Format 12.3, 14).
 func TestPackageWriterErrors(t *testing.T) {
 	t.Parallel() // writing 512 MiB takes seconds under the race detector
 	pw := troupe.NewPackageWriter(io.Discard)

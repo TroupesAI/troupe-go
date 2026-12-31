@@ -1,13 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://docs.troupes.ai/schema/0.15/message.schema.json",
+  "$id": "https://docs.troupes.ai/schema/0.16/message.schema.json",
   "title": "Troupe message",
   "description": "Every line after the first in a Troupe session: a message.",
   "type": "object",
   "required": [
     "id",
-    "from",
-    "content"
+    "from"
   ],
   "additionalProperties": false,
   "properties": {
@@ -16,9 +15,6 @@
     },
     "parent": {
       "$ref": "story.schema.json#/$defs/opaqueId"
-    },
-    "opening": {
-      "$ref": "story.schema.json#/$defs/id"
     },
     "from": {
       "enum": [
@@ -30,37 +26,42 @@
     "char": {
       "$ref": "story.schema.json#/$defs/characterId"
     },
+    "opening": {
+      "$ref": "story.schema.json#/$defs/id"
+    },
     "content": {
       "type": "array",
       "items": {
         "$ref": "story.schema.json#/$defs/part"
-      }
+      },
+      "minItems": 1,
+      "maxItems": 1000
     },
     "at": {
       "$ref": "story.schema.json#/$defs/timestamp"
     },
-    "changes": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/change"
-      },
-      "minItems": 1
-    },
-    "activated": {
-      "description": "The entries that reached the model for this message, as distinct references (Format 11.4).",
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "$ref": "story.schema.json#/$defs/entryRef"
-      },
-      "minItems": 1
+    "set": {
+      "$ref": "story.schema.json#/$defs/stateValues"
     },
     "entries": {
       "type": "array",
       "items": {
-        "$ref": "story.schema.json#/$defs/entry"
+        "$ref": "story.schema.json#/$defs/entry",
+        "required": [
+          "knownBy"
+        ]
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 100000
+    },
+    "drop": {
+      "type": "array",
+      "items": {
+        "$ref": "story.schema.json#/$defs/entryRef"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "maxItems": 1000
     },
     "hidden": {
       "type": "boolean"
@@ -71,111 +72,7 @@
   },
   "allOf": [
     {
-      "description": "Only system messages may have empty content.",
-      "if": {
-        "not": {
-          "properties": {
-            "from": {
-              "const": "system"
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "content": {
-            "minItems": 1
-          }
-        }
-      }
-    },
-    {
-      "description": "A system message after the root is records-only: it has no content.",
-      "if": {
-        "required": [
-          "parent"
-        ],
-        "properties": {
-          "from": {
-            "const": "system"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "content": {
-            "maxItems": 0
-          }
-        }
-      }
-    },
-    {
-      "description": "A records-only message after the root carries changes and no entries.",
-      "if": {
-        "required": [
-          "parent"
-        ],
-        "properties": {
-          "content": {
-            "maxItems": 0
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "changes"
-        ],
-        "properties": {
-          "entries": false
-        }
-      }
-    },
-    {
-      "description": "Only a root that is a system message names an opening.",
-      "if": {
-        "anyOf": [
-          {
-            "required": [
-              "parent"
-            ]
-          },
-          {
-            "not": {
-              "properties": {
-                "from": {
-                  "const": "system"
-                }
-              }
-            }
-          }
-        ]
-      },
-      "then": {
-        "properties": {
-          "opening": false
-        }
-      }
-    },
-    {
-      "description": "Only model messages name the character they were written for, and record activated entries.",
-      "if": {
-        "not": {
-          "properties": {
-            "from": {
-              "const": "model"
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "char": false,
-          "activated": false
-        }
-      }
-    },
-    {
-      "description": "A root is a system message made from an opening, or a player message.",
+      "description": "Every root records the scene.",
       "if": {
         "not": {
           "required": [
@@ -184,90 +81,58 @@
         }
       },
       "then": {
-        "anyOf": [
-          {
+        "required": [
+          "set"
+        ],
+        "properties": {
+          "set": {
             "required": [
-              "opening"
+              "scene.location",
+              "scene.present",
+              "scene.players"
             ]
-          },
-          {
-            "properties": {
-              "from": {
-                "const": "player"
-              }
-            }
           }
-        ]
+        }
       }
     },
     {
-      "description": "Only a root made from an opening records a change by opening.",
+      "description": "An opening makes a root, which is a system message.",
       "if": {
-        "not": {
-          "required": [
-            "opening"
-          ]
-        }
+        "required": [
+          "opening"
+        ]
       },
       "then": {
         "properties": {
-          "changes": {
-            "items": {
-              "properties": {
-                "by": {
-                  "not": {
-                    "const": "opening"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "description": "Only a message's first change can be by opening.",
-      "properties": {
-        "changes": {
-          "prefixItems": [
-            true
-          ],
-          "items": {
-            "properties": {
-              "by": {
-                "not": {
-                  "const": "opening"
-                }
-              }
-            }
-          }
+          "parent": false,
+          "from": {
+            "const": "system"
+          },
+          "char": false
         }
       }
     }
   ],
-  "$defs": {
-    "change": {
-      "type": "object",
+  "anyOf": [
+    {
       "required": [
-        "by",
+        "content"
+      ]
+    },
+    {
+      "required": [
         "set"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "by": {
-          "enum": [
-            "opening",
-            "player",
-            "model"
-          ]
-        },
-        "set": {
-          "$ref": "story.schema.json#/$defs/stateValues"
-        },
-        "ext": {
-          "$ref": "story.schema.json#/$defs/ext"
-        }
-      }
+      ]
+    },
+    {
+      "required": [
+        "entries"
+      ]
+    },
+    {
+      "required": [
+        "drop"
+      ]
     }
-  }
+  ]
 }

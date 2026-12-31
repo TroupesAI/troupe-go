@@ -1,0 +1,182 @@
+{
+  "description": "An untouched variable follows its current default. Editing an opening never adds to or overrides a root's recorded values. Without head the last line counts even if it has no content (Format 8.3, 8.6, 11, 11.6).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann.",
+        "variables": [
+          {
+            "id": "nerve",
+            "type": "int",
+            "description": "d",
+            "initial": 2
+          }
+        ]
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w",
+        "name": "W",
+        "variables": [
+          {
+            "id": "tide",
+            "type": "enum",
+            "description": "d",
+            "values": [
+              "low",
+              "high"
+            ]
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "variables": [
+          {
+            "id": "hp",
+            "type": "int",
+            "description": "d",
+            "initial": 7
+          },
+          {
+            "id": "trust",
+            "type": "int",
+            "description": "d",
+            "per": "cast",
+            "initial": 50,
+            "initialFor": {
+              "ann": 70
+            }
+          }
+        ],
+        "openings": [
+          {
+            "id": "o",
+            "set": {
+              "state.hp": 9,
+              "state.trust.ann": 75,
+              "characters.ann.nerve": 3,
+              "scene.present": [
+                "ann"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "o1",
+        "from": "system",
+        "opening": "o",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ],
+          "characters.ann.nerve": 1
+        }
+      },
+      {
+        "id": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Go."
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "system",
+        "set": {
+          "state.trust.ann": 80
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "state",
+      "at": "1",
+      "expect": {
+        "state.hp": 7,
+        "state.trust.you": 50,
+        "state.trust.ann": 70,
+        "characters.ann.nerve": 2,
+        "worlds.w.tide": "low"
+      }
+    },
+    {
+      "type": "state",
+      "name": "a root made from an opening",
+      "at": "o1",
+      "expect": {
+        "state.hp": 7,
+        "state.trust.ann": 70,
+        "characters.ann.nerve": 1,
+        "scene.present": [
+          "you",
+          "ann"
+        ]
+      }
+    },
+    {
+      "type": "state",
+      "name": "at the last line",
+      "expect": {
+        "state.hp": 7,
+        "state.trust.you": 50,
+        "state.trust.ann": 80
+      }
+    },
+    {
+      "type": "condition",
+      "at": "o1",
+      "expr": "opening == 'o' && state.hp == 7",
+      "expect": true
+    }
+  ]
+}
