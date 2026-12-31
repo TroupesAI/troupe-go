@@ -234,8 +234,8 @@ func (doc raw) hasUpdates() bool {
 // ReplaceFileFields replaces media sources in a story's JSON at the
 // pointers Story.FileFields gives. An empty value removes the field, or
 // the whole portrait or media part when it requires the field. An empty
-// images or content list is omitted (Format 2.2). All other bytes apart
-// from separators are preserved, including opaque data (Format 13).
+// images or content list is omitted (Format 2.2). It preserves all other
+// JSON values (Format 15.1) byte for byte.
 func ReplaceFileFields(doc []byte, values map[string]string) ([]byte, error) {
 	if len(doc) > maxStorySize {
 		return nil, errSize

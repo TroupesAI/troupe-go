@@ -11,7 +11,8 @@ import (
 	"github.com/TroupesAI/troupe-go"
 )
 
-// Rewriting keeps the examples' JSON values, including nested extensions.
+// Rewriting keeps the examples' JSON values, including nested extensions
+// (Format 15.1).
 func TestMarshalModel(t *testing.T) {
 	stories := map[string][]byte{"every field": []byte(`{"$schema":"https://x.test/s.json","troupe":"0.16","kind":"story","ext":{"a.b":1},
 		"characters":[{"id":"kai","name":"Kai","description":"d","examples":[[{"speaker":"player","text":"Hi.","ext":{"a.b":2}}]],"ext":{"a.b":3}}],

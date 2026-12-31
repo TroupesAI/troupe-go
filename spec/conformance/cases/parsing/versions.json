@@ -1,5 +1,5 @@
 {
-  "description": "Drafts accept only their own version. A different major or unsupported draft stops at the version, even if the rest would fail other checks (Format 13, 15.3).",
+  "description": "Drafts accept only their own version. A different major or unsupported draft stops at the version, even if the rest would fail other checks (Format 13, 15.1, 15.3).",
   "tests": [
     {
       "type": "parse",

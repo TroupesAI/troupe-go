@@ -1,5 +1,5 @@
 {
-  "description": "Session IDs, story references, notes, roots, messages, audiences and drops (Format 2.3, 2.4, 8.5, 11, 11.1, 11.3).",
+  "description": "Session IDs, story references, notes, roots, messages, audiences and drops (Format 2.3, 2.4, 8.5, 11, 11.1, 11.3, 11.6, 15.1).",
   "tests": [
     {
       "type": "parse",
@@ -276,11 +276,12 @@
     },
     {
       "type": "parse",
-      "name": "a model root and a system reply",
+      "name": "renaming a session keeps the selected head and both system replies in file order",
       "kind": "session",
-      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"model\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hello.\"}]}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"system\",\"content\":[{\"text\":\"You rolled a six.\"}]}\n",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"name\":\"Old\",\"scenario\":\"s\",\"head\":\"b\"}\n{\"id\":\"1\",\"from\":\"model\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hello.\"}]}\n{\"id\":\"b\",\"parent\":\"1\",\"from\":\"system\",\"content\":[{\"text\":\"You rolled a six.\"}]}\n{\"id\":\"a\",\"parent\":\"1\",\"from\":\"system\",\"set\":{\"state.roll\":3}}\n",
       "expect": {
-        "codes": []
+        "codes": [],
+        "rewrite": true
       }
     }
   ]

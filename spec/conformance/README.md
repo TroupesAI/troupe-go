@@ -18,7 +18,7 @@ Cases live in `cases/<area>/<topic>.json`, one folder per area of the spec:
 | `roots` | Roots made from openings (Format 6.3, 11.1) |
 | `sessions` | Session lines, players and the cast (Format 11) |
 | `checks` | Checks and unknown fields (Format 13, 15.3) |
-| `parsing` | Raw files (Format 2.2, 11, 12, 13, 14, 15.2, 15.3) |
+| `parsing` | Raw files (Format 2.2, 11, 12, 13, 14, 15) |
 | `examples` | The spec's worked examples |
 
 The order of cases doesn't matter. A case file is one JSON object, described by [`case.schema.json`](case.schema.json), which `bun run check` applies:
@@ -119,7 +119,7 @@ For an invalid member name, use the pointer to that member. Count it once even i
 
 `expect` lists who knows it in code point order. Include the character IDs and `narrator` when applicable. For `"everyone"` follow Format 7.4.
 
-### 3.6 `parse`: raw input (Format 2.2, 11, 12, 13, 14, 15.2, 15.3)
+### 3.6 `parse`: raw input (Format 2.2, 11, 12, 13, 14, 15)
 
 | Input | Meaning |
 | --- | --- |
@@ -135,7 +135,9 @@ When given, `expect.failures` counts independent failures in a single document (
 
 For a package, classify it by its root documents and compare the result with `expect.package` when given. A story reader stops there for a session package. Otherwise check the archive, each document separately, the media paths and any explicit story IDs (Format 12.3, 15.3). Compare `expect.codes` with the union of codes. Where given, `expect.documents` also checks the codes for each named document.
 
-With `expect.rewrite`, a writer also changes the `name` of each root document to `Edited` and saves. Reopen at the saved version. When a file came from a newer minor, the reader reopening it recognizes the fixture's `annotation` fields. Compare the complete JSON, including line order, unknown fields and `ext`, with the input apart from the edit and the higher of the input and writer versions. Compare every other package file by name and uncompressed bytes.
+With `expect.rewrite`, a writer that saves existing documents or packages changes only the `name` of each root document to `Edited` and saves (Format 15.1). Reopen at the saved version. When a file came from a newer minor, the reader reopening it recognizes the fixture's `annotation` fields.
+
+Compare the complete JSON, including line order, unknown fields and `ext`, with the input. Allow only the name change and the update of `troupe` to the higher of the input and writer versions. Compare every other package file by name and uncompressed bytes.
 
 ### 3.7 `active` (Format 7, 11.3)
 
@@ -171,7 +173,7 @@ With `expect.writeError`, the write must fail without saving any part of the mes
 
 Run the suite with an independent implementation. Exercise the compatibility cases with 1.0, a later 1.x and 2.0 before release.
 
-Also export real chats, import them and export again. Include a retry, a late join, a secret and an edited story. Compare the branches and selected head, literal content, speakers, knowledge, scene, recorded values, timestamps, entries, media and opaque data. Verify that a failed write leaves the session intact.
+Also export real chats, import those files and export again. Include a retry, a late join, a secret and an edited story. Check that the two exports agree on branches, selected head, literal content, speakers, knowledge, scene, recorded values, timestamps, entries, media and opaque data. Verify that a failed write leaves the session intact.
 
 ## 6. Adding cases
 

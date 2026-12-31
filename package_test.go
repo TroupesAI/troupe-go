@@ -10,8 +10,7 @@ import (
 	"github.com/TroupesAI/troupe-go"
 )
 
-// A package written reads back with its session and every other file,
-// including one nothing names, which a writer keeps (Format 12.3).
+// A save must keep even unreferenced package files (Format 15.1).
 func TestPackageWriter(t *testing.T) {
 	files := []struct{ path, content string }{
 		{"images/map.webp", "RIFF"},

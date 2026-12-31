@@ -8,8 +8,8 @@ import (
 	"github.com/TroupesAI/troupe-go/internal/ijson"
 )
 
-// Optional flags default to false (Format 2.2). A rewrite retains
-// explicit false values along with the rest of the JSON.
+// Optional flags default to false (Format 2.2), but a save must distinguish
+// an explicit false from an absent flag (Format 15.1).
 func flag(b *bool) bool { return b != nil && *b }
 
 // Story is a story (Format 3).

@@ -1,5 +1,5 @@
 {
-  "description": "From 1.0, unknown fields are tolerated only in newer minors. Edits keep them and use the higher version. New meanings the reader cannot check fail the whole document (Format 13, 15.3).",
+  "description": "From 1.0, unknown fields are tolerated only in newer minors. Edits keep them and use the higher version. New meanings the reader cannot check fail the whole document (Format 13, 15.1, 15.3).",
   "tests": [
     {
       "type": "parse",

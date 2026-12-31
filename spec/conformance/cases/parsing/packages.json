@@ -1,5 +1,5 @@
 {
-  "description": "Package forms, ZIP entries, story identity and independent checks of each document (Format 11.6, 12.1, 12.3, 15.2, 15.3).",
+  "description": "Package forms, ZIP entries, story identity and independent checks of each document (Format 11.6, 12.1, 12.3, 15).",
   "tests": [
     {
       "type": "parse",

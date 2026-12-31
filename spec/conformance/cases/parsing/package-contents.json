@@ -1,5 +1,5 @@
 {
-  "description": "Media paths, embedded data and the files kept on a rewrite (Format 12.1, 12.2, 12.3, 13, 15.3).",
+  "description": "Media paths, embedded data and the files kept on a rewrite (Format 12.1, 12.2, 12.3, 13, 15.1, 15.3).",
   "tests": [
     {
       "type": "parse",

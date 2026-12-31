@@ -5,7 +5,7 @@
 // independent failure, up to 1,000 in a document. A story with diagnostics
 // can still be edited with Story.CheckID and Story.RenameID, but has no
 // defined play. The typed model leaves absent fields at their zero values and
-// retains extension data and unknown fields as JSON (Format 13).
+// retains extension data and unknown fields as JSON (Format 15.1).
 //
 // NewPlay plays a session with or without its story. NewScenarioPlay
 // selects a scenario on its own. Play.Root resolves an opening, Play.StateAt

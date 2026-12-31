@@ -1,13 +1,14 @@
 {
-  "description": "Schema checks on defaults, empty values, IDs, entries, variables, state keys, messages, media and extensions (Format 2.2, 2.3, 6.1, 7, 8.1, 8.3, 8.5, 11.1, 11.3, 12.2, 13).",
+  "description": "Checks and rewrites of defaults, empty values, IDs, entries, variables, state keys, messages, media and extensions (Format 2.2, 2.3, 6.1, 7, 8.1, 8.3, 8.5, 11.1, 11.3, 12.2, 13, 15.1).",
   "tests": [
     {
       "type": "parse",
-      "name": "a retrievable entry needs no title, and booleans may be false",
+      "name": "a retrievable entry needs no title and explicit false flags survive a save",
       "kind": "story",
       "text": "{\"troupe\": \"0.16\", \"kind\": \"story\", \"characters\": [{\"id\": \"a\", \"name\": \"Ann\", \"description\": \"Ann.\", \"entries\": [{\"id\": \"e\", \"text\": \"t\", \"retrievable\": false, \"disabled\": false}, {\"id\": \"f\", \"text\": \"t\", \"retrievable\": true}], \"variables\": [{\"id\": \"v\", \"description\": \"d\", \"type\": \"string\", \"oneWay\": false}, {\"id\": \"w\", \"description\": \"d\", \"type\": \"int\", \"oneWay\": false}]}]}",
       "expect": {
-        "codes": []
+        "codes": [],
+        "rewrite": true
       }
     },
     {

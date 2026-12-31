@@ -341,13 +341,13 @@ func checkClashes(paths []string) error {
 	return nil
 }
 
-// PackageWriter writes a package, a ZIP archive whose layout, names and
-// limits follow Format 12.3 and 14. It writes each file as given, so the
-// documents it holds conform only when the caller's do, and the caller
-// creates the root documents and every file a path in them names
-// (Format 12.3). A caller that rewrites a package also creates the files
-// nothing names, which a writer keeps, but for those of extensions the caller
-// implements.
+// PackageWriter writes a ZIP archive with the layout, names and limits of
+// Format 12.3 and 14. It writes each file as given. The caller supplies
+// conforming root documents and every file they reference.
+//
+// When saving an existing package, the caller must copy each unedited file
+// in Package.Files with its original name and uncompressed bytes, even if
+// no document references it (Format 15.1).
 type PackageWriter struct {
 	zw       *zip.Writer
 	paths    []string
