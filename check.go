@@ -3,6 +3,7 @@ package troupe
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"iter"
 	"maps"
 	"slices"
 	"strconv"
@@ -27,6 +28,9 @@ func (c *checker) checkStory(st *Story) {
 		}
 	}
 	c.definitions(st.Characters, st.Worlds)
+	if c.full {
+		return
+	}
 	for i, sc := range st.Scenarios {
 		c.unique(c.owners, sc.ID, ptr("", "scenarios", i, "id"))
 	}
@@ -45,6 +49,9 @@ func (c *checker) checkStory(st *Story) {
 		}
 	}
 	for i := range st.Scenarios {
+		if c.full {
+			return
+		}
 		c.scenario(&st.Scenarios[i], i, sc.byName)
 	}
 }
@@ -56,6 +63,7 @@ type checker struct {
 	head          string
 	at            place
 	diags         []Diagnostic
+	failures      map[failure]Code
 	full          bool // past maxFailures
 	unreadable    bool
 }
@@ -81,18 +89,52 @@ func validID(id string) string {
 	return ""
 }
 
-// report records a failure until the report is full. Its callers go through
-// maps in the order of their keys, so that the same failures fill the report
-// each time. The first UNREADABLE is the whole report (Format 15.3).
+// A key and its value can fail independently at the same pointer
+// (initialFor and set). A second diagnosis of either, such as an invalid
+// default already rejected by the schema, adds no failure (Format 15.3).
+type failure struct {
+	line int
+	at   jsontext.Pointer
+	key  bool
+}
+
 func (c *checker) report(code Code, p jsontext.Pointer) {
+	c.record(code, p, false)
+}
+
+// Check maps in key order so the same failures fill the report each time.
+func (c *checker) keys(m map[string]jsontext.Value) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		if c.full {
+			return
+		}
+		for _, key := range slices.Sorted(maps.Keys(m)) {
+			if c.full || !yield(key) {
+				return
+			}
+		}
+	}
+}
+
+func (c *checker) record(code Code, p jsontext.Pointer, key bool) {
 	d := Diagnostic{Code: code, Line: c.at.line, Message: c.at.message, Pointer: string(p)}
-	switch {
-	case c.unreadable:
-	case code == CodeUnreadable:
+	if code == CodeUnreadable && !c.unreadable {
 		c.unreadable = true
 		c.diags = []Diagnostic{d}
-	// A mistake can fail several keywords at one place. Count it once.
-	case !c.full && !slices.Contains(c.diags, d):
+	}
+	if c.full || c.unreadable {
+		return
+	}
+	f := failure{c.at.line, p, key}
+	if c.failures[f] != "" {
+		return
+	}
+	if c.failures == nil {
+		c.failures = map[failure]Code{}
+	}
+	c.failures[f] = code
+	// Identical diagnostics for a key and value are indistinguishable.
+	if c.failures[failure{c.at.line, p, !key}] != code {
 		c.diags = append(c.diags, d)
 		c.full = len(c.diags) > maxFailures
 	}
@@ -124,6 +166,9 @@ func (c *checker) unique(seen map[string]bool, id string, p jsontext.Pointer) {
 func (c *checker) definitions(chars []Character, worlds []World) {
 	c.owners = map[string]bool{}
 	for i := range chars {
+		if c.full {
+			return
+		}
 		ch, p := &chars[i], ptr("", "characters", i)
 		c.unique(c.owners, ch.ID, ptr(p, "id"))
 		own := ch.own()
@@ -131,6 +176,9 @@ func (c *checker) definitions(chars []Character, worlds []World) {
 		c.text(ptr(p, "summary"), ch.Summary, nil, own, false)
 		for j, exchange := range ch.Examples {
 			for k, l := range exchange {
+				if c.full {
+					return
+				}
 				q := ptr(p, "examples", j, k)
 				if l.Speaker != "char" && l.Speaker != "player" {
 					c.character(l.Speaker, ptr(q, "speaker"))
@@ -143,11 +191,17 @@ func (c *checker) definitions(chars []Character, worlds []World) {
 	}
 	locations := map[string]bool{}
 	for i := range worlds {
+		if c.full {
+			return
+		}
 		w, p := &worlds[i], ptr("", "worlds", i)
 		c.unique(c.owners, w.ID, ptr(p, "id"))
 		own := w.own()
 		c.text(ptr(p, "description"), w.Description, nil, own, false)
 		for j, l := range w.Locations {
+			if c.full {
+				return
+			}
 			q := ptr(p, "locations", j)
 			c.unique(locations, l.ID, ptr(q, "id"))
 			c.text(ptr(q, "description"), l.Description, nil, own, false)
@@ -155,7 +209,9 @@ func (c *checker) definitions(chars []Character, worlds []World) {
 		c.entries(p, w.Entries, nil, own)
 		c.variables(p, w.Variables, nil, own)
 	}
-	c.parents(worlds)
+	if !c.full {
+		c.parents(worlds)
+	}
 }
 
 func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
@@ -164,6 +220,9 @@ func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
 	c.text(ptr(p, "briefing"), s.Briefing, s, ownVars{}, false)
 	cast := map[string]bool{}
 	for j, m := range s.Cast {
+		if c.full {
+			return
+		}
 		q := ptr(p, "cast", j)
 		if m.Seat != "" {
 			if c.owners[m.Seat] {
@@ -181,6 +240,9 @@ func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
 	if s.Worlds != nil {
 		seen := map[string]bool{}
 		for j, id := range *s.Worlds {
+			if c.full {
+				return
+			}
 			q := ptr(p, "worlds", j)
 			c.unique(seen, id, q)
 			if macro.IsAuthorID(id) && c.worlds[id] == nil {
@@ -193,9 +255,15 @@ func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
 	seen := map[string]bool{}
 	var sc *scope
 	for j, o := range s.Openings {
+		if c.full {
+			return
+		}
 		q := ptr(p, "openings", j)
 		c.unique(seen, o.ID, ptr(q, "id"))
 		for k, part := range o.Content {
+			if c.full {
+				return
+			}
 			partAt := ptr(q, "content", k)
 			if part.Speaker != "narrator" {
 				c.character(part.Speaker, ptr(partAt, "speaker"))
@@ -204,7 +272,7 @@ func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
 			c.text(ptr(partAt, "text"), part.Text, s, ownVars{}, true)
 			c.text(ptr(partAt, "alt"), part.Alt, s, ownVars{}, true)
 		}
-		if len(o.Set) > 0 {
+		if !c.full && len(o.Set) > 0 {
 			if sc == nil {
 				sc = &scope{byName: maps.Clone(shared), openingKeys: c.seats}
 				sc.bind(s.ID, s.own())
@@ -241,6 +309,9 @@ func (c *checker) checkHead() {
 func (c *checker) entries(p jsontext.Pointer, entries []Entry, s *Scenario, own ownVars) {
 	seen := map[string]bool{}
 	for i, e := range entries {
+		if c.full {
+			return
+		}
 		q := ptr(p, "entries", i)
 		c.unique(seen, e.ID, ptr(q, "id"))
 		message := c.at.line > 1
@@ -248,20 +319,23 @@ func (c *checker) entries(p jsontext.Pointer, entries []Entry, s *Scenario, own 
 			c.audience(q, e.KnownBy)
 			c.text(ptr(q, "text"), e.Text, s, own, true)
 		}
-		if e.When != "" && utf8.RuneCountInString(e.When) <= maxCondition && !validCondition(e.When, s, c.names, own, message) {
+		if !c.full && e.When != "" && utf8.RuneCountInString(e.When) <= maxCondition && !validCondition(e.When, s, c.names, own, message) {
 			c.report(CodeConditionError, ptr(q, "when"))
 		}
 	}
 }
 
 func (c *checker) text(p jsontext.Pointer, text string, s *Scenario, own ownVars, random bool) {
-	if text != "" && utf8.RuneCountInString(text) <= maxText && !validMacros(text, s, c.names, own, random) {
+	if !c.full && text != "" && utf8.RuneCountInString(text) <= maxText && !validMacros(text, s, c.names, own, random) {
 		c.report(CodeInvalidMacro, p)
 	}
 }
 
 func (c *checker) audience(p jsontext.Pointer, ids Audience) {
 	for i, id := range ids {
+		if c.full {
+			return
+		}
 		if id != "narrator" && id != "everyone" {
 			c.character(id, ptr(p, "knownBy", i))
 		}
@@ -269,9 +343,13 @@ func (c *checker) audience(p jsontext.Pointer, ids Audience) {
 }
 
 func (c *checker) character(id string, p jsontext.Pointer) {
-	if c.at == inStory && macro.IsAuthorID(id) && !slices.Contains(reservedOwnerIDs, id) && c.characters[id] == nil && !c.seats[id] {
+	if c.unknownCharacter(id) {
 		c.report(CodeUnknownReference, p)
 	}
+}
+
+func (c *checker) unknownCharacter(id string) bool {
+	return c.at == inStory && macro.IsAuthorID(id) && !slices.Contains(reservedOwnerIDs, id) && c.characters[id] == nil && !c.seats[id]
 }
 
 // Format 15.3 forbids cycles within each document. A header's parent
@@ -320,9 +398,8 @@ func (c *checker) parents(worlds []World) {
 			}
 		}
 		if i >= 0 && state[i] == walking {
-			for _, j := range path[slices.Index(path, i):] {
-				c.report(CodeUnknownReference, locs[j].p)
-			}
+			// One broken link suffices to open the cycle (Format 15.3).
+			c.report(CodeUnknownReference, locs[path[len(path)-1]].p)
 		}
 		for _, j := range path {
 			state[j] = done
@@ -333,26 +410,31 @@ func (c *checker) parents(worlds []World) {
 func (c *checker) variables(p jsontext.Pointer, vars []Variable, s *Scenario, own ownVars) {
 	seen := map[string]bool{}
 	for i := range vars {
+		if c.full {
+			return
+		}
 		v, q := &vars[i], ptr(p, "variables", i)
 		c.unique(seen, v.ID, ptr(q, "id"))
 		c.text(ptr(q, "description"), v.Description, s, own, false)
-		if v.Min != nil && v.Max != nil && *v.Min > *v.Max {
+		if v.contradictoryBounds() {
 			c.report(CodeInvalidValue, ptr(q, "min"))
 		}
 		values := index(v.Values)
 		if v.Initial != nil {
 			c.authored(ptr(q, "initial"), v, values, v.Initial)
 		}
-		for _, id := range slices.Sorted(maps.Keys(v.InitialFor)) {
+		for id := range c.keys(v.InitialFor) {
 			at := ptr(q, "initialFor", id)
-			c.character(id, at)
+			if c.unknownCharacter(id) {
+				c.record(CodeUnknownReference, at, true)
+			}
 			c.authored(at, v, values, v.InitialFor[id])
 		}
 	}
 }
 
 func (c *checker) opening(p jsontext.Pointer, set map[string]jsontext.Value, sc *scope) {
-	for _, key := range slices.Sorted(maps.Keys(set)) {
+	for key := range c.keys(set) {
 		q, raw := ptr(p, key), set[key]
 		switch key {
 		case "scene.present":
@@ -372,24 +454,45 @@ func (c *checker) opening(p jsontext.Pointer, set map[string]jsontext.Value, sc 
 			if b, _, ok := sc.openingVariable(key); ok {
 				c.authored(q, b.v, b.values, raw)
 			} else {
-				c.report(CodeUnknownReference, q)
+				c.record(CodeUnknownReference, q, true)
 			}
 		}
 	}
 }
 
+func (v *Variable) contradictoryBounds() bool {
+	return v.Type == "int" && v.Min != nil && v.Max != nil && *v.Min > *v.Max
+}
+
 // Format 8.5 checks authored values against the declaration. Values
 // recorded by a session survive changes to that declaration (Format 8.6).
 func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]int, raw jsontext.Value) {
+	// An unusable declaration cannot diagnose its defaults or writes.
+	if c.full || !v.hasType() || v.Type == "enum" && len(values) == 0 || v.contradictoryBounds() {
+		return
+	}
 	checkValue := func(q jsontext.Pointer, val jsontext.Value) {
-		if !validValue(v, values, val) {
-			c.report(CodeInvalidValue, q)
-		} else if v.Type == "character" && c.at == inStory {
-			var id string
-			_ = json.Unmarshal(val, &id)
-			if id != "" && c.characters[id] == nil && !c.seats[id] {
-				c.report(CodeUnknownReference, q)
+		// The schema checks set items and uniqueness. Only membership
+		// in the variable's list of choices depends on the declaration.
+		if v.Type == "set" && val.Kind() == '[' {
+			if values == nil {
+				return
 			}
+			var items []string
+			_ = json.Unmarshal(val, &items, lenient)
+			for i, item := range items {
+				if _, listed := values[item]; !listed {
+					c.report(CodeInvalidValue, ptr(q, i))
+				}
+			}
+			return
+		}
+		var x any
+		_ = json.Unmarshal(val, &x)
+		if _, ok := keyValue(v, values, x, true); !ok {
+			c.report(CodeInvalidValue, q)
+		} else if v.Type == "character" {
+			c.character(x.(string), q)
 		}
 	}
 	if v.Per != "*" {
@@ -401,7 +504,7 @@ func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]in
 		c.report(CodeInvalidValue, p)
 		return
 	}
-	for _, k := range slices.Sorted(maps.Keys(members)) {
+	for k := range c.keys(members) {
 		checkValue(ptr(p, k), members[k])
 	}
 }

@@ -243,6 +243,12 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 		rd.at.message = validID(id)
 	}
 	sc := scan{report: rd.report, files: rd.files, entries: rd.entries}
+	if rd.full {
+		// Only a later message can follow a full report. Its media
+		// paths still decide readability (Format 15.3).
+		sc.partPaths("", doc)
+		return !rd.unreadable
+	}
 	k.scan(&sc, doc)
 	if line > 1 {
 		rd.entries = sc.entries
@@ -250,13 +256,12 @@ func (rd *reader) document(data []byte, line int, k docKind, v any) bool {
 	if rd.unreadable {
 		return false
 	}
+	if !rd.full {
+		validation{rd.newer, &rd.checker}.walk(k.schema(), tree, nil)
+	}
 	if rd.full && line > 0 { // a story is returned whatever its failures
 		return true
 	}
-	validation{rd.newer, func(loc []string) bool {
-		rd.report(CodeSchema, pointer(loc))
-		return !rd.full
-	}}.walk(k.schema(), tree, nil)
 	if sc.trimmed {
 		data, _ = json.Marshal(tree)
 	}

@@ -91,12 +91,15 @@ var schemas = sync.OnceValue(func() schemaSet {
 // library judge each list or object without what it holds.
 type validation struct {
 	newer bool // the document is of a newer minor
-	fail  func(loc []string) bool
+	*checker
 }
 
-// walk passes fail the location of each failure in x, which is at loc. Once
-// fail returns false, walk stops and returns false. Locations are those of
-// conformance README section 3.4, and fail must copy one to keep it.
+func (v validation) fail(loc []string) bool {
+	v.report(CodeSchema, pointer(loc))
+	return !v.full
+}
+
+// walk stops and returns false as soon as the report fills.
 func (v validation) walk(s *jsonschema.Schema, x any, loc []string) bool {
 	switch x.(type) {
 	case []any, map[string]any:
@@ -153,8 +156,11 @@ func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string
 	if dependent := s.DependentSchemas[name]; dependent != nil && !v.walk(dependent, obj, loc) {
 		return false
 	}
-	if s.PropertyNames != nil && s.PropertyNames.Validate(name) != nil && !v.fail(append(loc, name)) {
-		return false
+	if s.PropertyNames != nil && s.PropertyNames.Validate(name) != nil {
+		v.record(CodeSchema, pointer(append(loc, name)), true)
+		if v.full {
+			return false
+		}
 	}
 	property := s.Properties[name]
 	if property == nil && s.AdditionalProperties == false {
@@ -174,34 +180,26 @@ func (v validation) member(s *jsonschema.Schema, obj map[string]any, name string
 }
 
 func (v validation) anyOf(s *jsonschema.Schema, x any, loc []string) bool {
-	// For a choice between a scalar and a collection, keep every bad item or
-	// key. The other branch failing at the collection itself adds no
-	// information.
-	var inside [][]string
+	// Only one branch can accept a collection in stateValue, keyValue
+	// and knownBy. Walk it directly so both the collection and its items
+	// can fail, and the report bounds the work even in nested inventories.
+	_, list := x.([]any)
 	for _, branch := range s.AnyOf {
-		matches := true
-		validation{v.newer, func(at []string) bool {
-			matches = false
-			if len(at) > len(loc) {
-				inside = append(inside, slices.Clone(at))
-			}
-			return true
-		}}.walk(branch, x, loc)
-		if matches {
+		if list && (branch.Items2020 != nil || branch.Ref != nil && len(branch.Ref.AnyOf) > 0) ||
+			!list && branch.AdditionalProperties != nil {
+			return v.walk(branch, x, loc)
+		}
+	}
+	for _, branch := range s.AnyOf {
+		if branch.Validate(x) == nil {
 			return true
 		}
 	}
-	// The part's type already chose the media branch. Only src can fail its
-	// anyOf, even when another branch rejects type.
+	// The part's type already chose the media branch. Only src can fail.
 	if strings.HasSuffix(s.Location, "/$defs/part/then") {
 		return v.fail(append(loc, "src"))
 	}
-	for _, at := range inside {
-		if !v.fail(at) {
-			return false
-		}
-	}
-	return len(inside) > 0 || v.fail(loc)
+	return v.fail(loc)
 }
 
 var alones sync.Map

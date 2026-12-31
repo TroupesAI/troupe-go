@@ -219,7 +219,11 @@ func validCondition(expr string, scenario *Scenario, n *names, own ownVars, sess
 		if sessionEntry && (path[0] == "state" || path[0] == "characters" && n.characters[path[1]] == nil || path[0] == "worlds" && n.worlds[path[1]] == nil) {
 			return condition.Deferred
 		}
-		return conditionKind(declaredVariable(path, scenario, n, own), sel)
+		v := declaredVariable(path, scenario, n, own)
+		if v != nil && !v.hasType() {
+			return condition.Deferred
+		}
+		return conditionKind(v, sel)
 	})
 }
 

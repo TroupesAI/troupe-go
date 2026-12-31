@@ -215,6 +215,45 @@ func TestReadFailureLimit(t *testing.T) {
 	}
 }
 
+func TestReadIndependentFailures(t *testing.T) {
+	vars := make([]string, 501)
+	for i := range vars {
+		vars[i] = fmt.Sprintf(`{"id":"a%d","type":"int","description":"x","initial":1.5}`, i)
+	}
+	doc := `{"troupe":"0.16","kind":"story","scenarios":[{"id":"s","variables":[` + strings.Join(vars, ",") + `]}]}`
+	valid := strings.ReplaceAll(doc, "1.5", "1")
+	if _, ds, err := troupe.ReadStory(strings.NewReader(valid)); err != nil || len(ds) > 0 {
+		t.Fatal(err, ds)
+	}
+	for field, broken := range map[string]string{"initial": doc, "type": strings.ReplaceAll(valid, `"int"`, `"integer"`)} {
+		st, ds, err := troupe.ReadStory(strings.NewReader(broken))
+		if err != nil || st == nil || len(ds) != len(vars) || incomplete(ds) {
+			t.Fatalf("%s: %d diagnostics, incomplete %v, %v", field, len(ds), incomplete(ds), err)
+		}
+		for i, d := range ds {
+			if d.Code != troupe.CodeSchema || d.Pointer != fmt.Sprintf("/scenarios/0/variables/%d/%s", i, field) {
+				t.Fatalf("%s %d: %+v", field, i, d)
+			}
+		}
+	}
+
+	// A bad cast key and its bad value share a pointer.
+	_, ds, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","scenarios":[{"id":"s","variables":[
+		{"id":"a","type":"int","description":"x","per":"cast","initialFor":{"ghost":false}}]}]}`))
+	if err != nil || !slices.Equal(locations(ds), []string{
+		"INVALID_VALUE /scenarios/0/variables/0/initialFor/ghost",
+		"UNKNOWN_REFERENCE /scenarios/0/variables/0/initialFor/ghost",
+	}) {
+		t.Error(err, ds)
+	}
+
+	_, ds, err = troupe.ReadSession(strings.NewReader(`{"troupe":"0.16","kind":"session","id":"x","scenario":"s"}
+{"id":"r","from":"system","set":{"scene.location":"","scene.present":[],"scene.players":[],"state.a":["a","a",""]}}`))
+	if err != nil || !slices.Equal(locations(ds), []string{"SCHEMA message:r/set/state.a", "SCHEMA message:r/set/state.a/2"}) {
+		t.Error(err, ds)
+	}
+}
+
 // A document with many times the failures a report holds takes about the
 // memory of a conforming one to read, and gives the same report each time
 // (Format 15.3).
@@ -234,6 +273,19 @@ func TestReadManyFailures(t *testing.T) {
 	set := func(member string) string {
 		return `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}` + "\n" +
 			`{"id":"r","from":"system","set":{"scene.location":"","scene.players":[],"scene.present":[],` + many(10_000, member) + `}}`
+	}
+	opening := func(variable string) string {
+		keys := make([]string, 100)
+		for i := range keys {
+			keys[i] = many(100, fmt.Sprintf(`"state.%s%d.s#":0`, variable, i))
+		}
+		return story(`"scenarios":[{"id":"s","cast":[` + many(100, `{"seat":"s#"}`) +
+			`],"variables":[` + many(100, `{"id":"a#","type":"int","per":"cast","description":"x"}`) +
+			`],"openings":[{"id":"o","set":{` + strings.Join(keys, ",") + `}}]}]`)
+	}
+	inventory := func(item string) string {
+		return story(`"scenarios":[{"id":"s","variables":[{"id":"v","type":"set","per":"*","description":"x","initial":{` +
+			many(256, `"k#":[`+many(256, item)+`]`) + `}}]}]`)
 	}
 	read := func(doc string) ([]troupe.Diagnostic, uint64) {
 		var before, after runtime.MemStats
@@ -256,7 +308,8 @@ func TestReadManyFailures(t *testing.T) {
 		{"names", story(`"ext":{` + many(10_000, `"A#":0`) + `}`), story(`"ext":{` + many(10_000, `"a#":0`) + `}`)},
 		{"state values", set(`"state.a#":null`), set(`"state.a#":0`)},
 		{"references", entries("knownBy", `"kay"`), entries("knownBy", `"kai"`)},
-		{"state keys", story(`"scenarios":[{"id":"s","openings":[{"id":"o","set":{` + many(10_000, `"state.a#":0`) + `}}]}]`), set(`"state.a#":0`)},
+		{"state keys", opening("b"), opening("a")},
+		{"inventory", inventory(`""`), inventory(`"#"`)},
 	} {
 		first, _ := read(c.failing)
 		again, failing := read(c.failing)

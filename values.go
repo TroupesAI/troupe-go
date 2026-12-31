@@ -30,13 +30,12 @@ func index(list []string) map[string]int {
 	return m
 }
 
-func validValue(v *Variable, values map[string]int, raw jsontext.Value) bool {
-	var x any
-	if json.Unmarshal(raw, &x) != nil {
-		return false
+func (v *Variable) hasType() bool {
+	switch v.Type {
+	case "bool", "int", "string", "character", "enum", "set":
+		return true
 	}
-	_, ok := keyValue(v, values, x, true)
-	return ok
+	return false
 }
 
 func value(v *Variable, values map[string]int, raw jsontext.Value) (any, bool) {

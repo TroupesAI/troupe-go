@@ -323,38 +323,56 @@ func run(t *testing.T, c *testCase, tc test, draws *troupe.Draws) {
 
 func compareDiagnostics(t *testing.T, diags []troupe.Diagnostic, want checkExpect) {
 	t.Helper()
-	if err := compareCodes(diags, want.Codes); err != nil {
-		t.Error(err)
-	}
-	if n := distinct(diags); !incomplete(diags) && n < want.Failures {
-		t.Errorf("%d failures, want %d", n, want.Failures)
-	}
-	// Only the incomplete document may lack listed failures (section 3.4).
-	documents := map[bool][]troupe.Diagnostic{} // the session's under true
+	// Check exclusive failures before taking the union. Archive errors
+	// can name several files, and each document has its own report.
+	documents := map[string][]troupe.Diagnostic{}
 	for _, d := range diags {
-		documents[d.Line > 0] = append(documents[d.Line > 0], d)
-	}
-	for _, ds := range documents {
-		if n := distinct(ds); incomplete(ds) && n < 1000 {
-			t.Errorf("incomplete after %d failures", n)
+		name := d.File
+		if name == "" {
+			name = "story.json"
+			if d.Line > 0 {
+				name = "session.jsonl"
+			}
 		}
+		documents[name] = append(documents[name], d)
 	}
+	primary := map[string]int{}
 	for _, w := range want.Includes {
-		ds := documents[!strings.HasPrefix(w.At, "/")]
+		name := "story.json"
+		if strings.HasPrefix(w.At, "header") || strings.HasPrefix(w.At, "message:") {
+			name = "session.jsonl"
+		}
+		primary[name]++
+		ds := documents[name]
 		if !incomplete(ds) && !slices.ContainsFunc(ds, func(d troupe.Diagnostic) bool { return string(d.Code) == w.Code && d.Location() == w.At }) {
 			t.Errorf("no %s at %s in %v", w.Code, w.At, diags)
 		}
 	}
-	for name, codes := range want.Documents {
-		var ds []troupe.Diagnostic
-		for _, d := range diags {
-			if d.File == name {
-				ds = append(ds, d)
+	most := 0
+	for name, ds := range documents {
+		for _, d := range ds {
+			if exclusive(d.Code) && (len(ds) != 1 || d.Incomplete) {
+				t.Errorf("%s: %s must be the entire report", name, d.Code)
+				break
 			}
 		}
-		if err := compareCodes(ds, codes); err != nil {
+		n := distinct(ds)
+		most = max(most, n)
+		// Only the fixture can establish independence (sections 3.4, 3.6).
+		if incomplete(ds) && (max(want.Failures, primary[name]) < 1000 || n < 1000) {
+			t.Errorf("%s: incomplete report without 1,000 independent failures", name)
+		}
+	}
+	if !incomplete(diags) && most < want.Failures {
+		t.Errorf("%d failures, want %d", most, want.Failures)
+	}
+	for name, codes := range want.Documents {
+		if err := compareCodes(documents[name], codes); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	if err := compareCodes(diags, want.Codes); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -726,6 +744,10 @@ func distinct(diags []troupe.Diagnostic) int {
 	return len(seen)
 }
 
+func exclusive(code troupe.Code) bool {
+	return code == troupe.CodeUnreadable || code == troupe.CodeUnsupportedVersion || code == troupe.CodeUnsupportedOrInvalid
+}
+
 // Section 3.4 permits secondary diagnostics, and an incomplete report to lack
 // codes, except for unreadable input and version failures, for which Format
 // 15.3 requires a single code.
@@ -738,8 +760,7 @@ func compareCodes(diags []troupe.Diagnostic, want []string) error {
 		return fmt.Errorf("want no diagnostics, got %v", diags)
 	}
 	for _, code := range want {
-		single := code == "UNREADABLE" || strings.HasPrefix(code, "UNSUPPORTED")
-		if !got[code] && (single || !incomplete(diags)) || len(want) == 1 && single && len(got) != 1 {
+		if !got[code] && (exclusive(troupe.Code(code)) || !incomplete(diags)) {
 			return fmt.Errorf("want %v, got %v", want, diags)
 		}
 	}
