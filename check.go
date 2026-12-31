@@ -56,6 +56,8 @@ type checker struct {
 	head          string
 	at            place
 	diags         []Diagnostic
+	full          bool // past maxFailures
+	unreadable    bool
 }
 
 // place is a document the diagnostics are in: the story, a session's header
@@ -79,8 +81,21 @@ func validID(id string) string {
 	return ""
 }
 
+// report records a failure until the report is full. Its callers go through
+// maps in the order of their keys, so that the same failures fill the report
+// each time. The first UNREADABLE is the whole report (Format 15.3).
 func (c *checker) report(code Code, p jsontext.Pointer) {
-	c.diags = append(c.diags, Diagnostic{Code: code, Line: c.at.line, Message: c.at.message, Pointer: string(p)})
+	d := Diagnostic{Code: code, Line: c.at.line, Message: c.at.message, Pointer: string(p)}
+	switch {
+	case c.unreadable:
+	case code == CodeUnreadable:
+		c.unreadable = true
+		c.diags = []Diagnostic{d}
+	// A mistake can fail several keywords at one place. Count it once.
+	case !c.full && !slices.Contains(c.diags, d):
+		c.diags = append(c.diags, d)
+		c.full = len(c.diags) > maxFailures
+	}
 }
 
 // ptr appends tokens, each a string or an int, to p.
@@ -201,14 +216,12 @@ func (c *checker) scenario(s *Scenario, i int, shared map[string]*binding) {
 
 func (c *checker) header(h *SessionHeader) {
 	c.names = newNames(&Story{Characters: h.Characters, Worlds: h.Worlds}, nil)
-	c.at = inHeader
 	c.definitions(h.Characters, h.Worlds)
 	c.ids = map[string]bool{}
 	c.head = h.Head
 }
 
-func (c *checker) message(line int, m *Message) {
-	c.at = place{line: line, message: validID(m.ID)}
+func (c *checker) message(m *Message) {
 	if m.Parent != "" && !c.ids[m.Parent] && validID(m.Parent) != "" {
 		c.report(CodeUnknownReference, "/parent")
 	}
@@ -330,17 +343,17 @@ func (c *checker) variables(p jsontext.Pointer, vars []Variable, s *Scenario, ow
 		if v.Initial != nil {
 			c.authored(ptr(q, "initial"), v, values, v.Initial)
 		}
-		for id, raw := range v.InitialFor {
+		for _, id := range slices.Sorted(maps.Keys(v.InitialFor)) {
 			at := ptr(q, "initialFor", id)
 			c.character(id, at)
-			c.authored(at, v, values, raw)
+			c.authored(at, v, values, v.InitialFor[id])
 		}
 	}
 }
 
 func (c *checker) opening(p jsontext.Pointer, set map[string]jsontext.Value, sc *scope) {
-	for key, raw := range set {
-		q := ptr(p, key)
+	for _, key := range slices.Sorted(maps.Keys(set)) {
+		q, raw := ptr(p, key), set[key]
 		switch key {
 		case "scene.present":
 			var ids []string
@@ -388,8 +401,8 @@ func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]in
 		c.report(CodeInvalidValue, p)
 		return
 	}
-	for k, x := range members {
-		checkValue(ptr(p, k), x)
+	for _, k := range slices.Sorted(maps.Keys(members)) {
+		checkValue(ptr(p, k), members[k])
 	}
 }
 
@@ -398,54 +411,58 @@ func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]in
 // 8.1). Scene references must name definitions in this play. Diagnostics
 // point into the proposed message. Replay never applies these checks.
 func (pl *Play) CheckChanges(before State, by string, set map[string]jsontext.Value) []Diagnostic {
-	c := checker{names: pl.scope.all}
+	names := pl.scope.all
+	var diags []Diagnostic
+	report := func(code Code, p jsontext.Pointer) {
+		diags = append(diags, Diagnostic{Code: code, Pointer: string(p)})
+	}
 	for key, raw := range set {
 		p := ptr("/set", key)
 		switch key {
 		case "scene.location":
 			var id string
 			if raw.Kind() != '"' || json.Unmarshal(raw, &id) != nil {
-				c.report(CodeInvalidValue, p)
-			} else if id != "" && c.locations[id] == nil {
-				c.report(CodeUnknownReference, p)
+				report(CodeInvalidValue, p)
+			} else if id != "" && names.locations[id] == nil {
+				report(CodeUnknownReference, p)
 			}
 			continue
 		case "scene.players", "scene.present":
 			var ids []string
 			if raw.Kind() != '[' || json.Unmarshal(raw, &ids) != nil || len(ids) > 1000 || len(index(ids)) != len(ids) {
-				c.report(CodeInvalidValue, p)
+				report(CodeInvalidValue, p)
 				continue
 			}
 			for i, id := range ids {
-				if c.characters[id] == nil {
-					c.report(CodeUnknownReference, ptr(p, i))
+				if names.characters[id] == nil {
+					report(CodeUnknownReference, ptr(p, i))
 				}
 			}
 			continue
 		}
 		b, _, ok := before.variable(key)
 		if !ok {
-			c.report(CodeUnknownReference, p)
+			report(CodeUnknownReference, p)
 			continue
 		}
 		v := b.v
 		if (by != "model" || v.By != nil) && !slices.Contains(v.By, by) {
-			c.report(CodeBy, p)
+			report(CodeBy, p)
 		}
 		x, ok := value(v, b.values, raw)
 		if !ok {
-			c.report(CodeInvalidValue, p)
+			report(CodeInvalidValue, p)
 			continue
 		}
 		if v.Type == "character" {
 			if m, ok := x.(map[string]any); ok {
 				for k, id := range m {
-					if id != "" && c.characters[id.(string)] == nil {
-						c.report(CodeUnknownReference, ptr(p, k))
+					if id != "" && names.characters[id.(string)] == nil {
+						report(CodeUnknownReference, ptr(p, k))
 					}
 				}
-			} else if x != "" && c.characters[x.(string)] == nil {
-				c.report(CodeUnknownReference, p)
+			} else if x != "" && names.characters[x.(string)] == nil {
+				report(CodeUnknownReference, p)
 			}
 		}
 		if !flag(v.OneWay) && v.MaxStep == 0 {
@@ -453,16 +470,16 @@ func (pl *Play) CheckChanges(before State, by string, set map[string]jsontext.Va
 		}
 		old, _ := before.Get(key)
 		if flag(v.OneWay) && backward(b, old, x) {
-			c.report(CodeOneWay, p)
+			report(CodeOneWay, p)
 		}
 		if by == "model" && v.MaxStep > 0 {
 			delta := x.(int64) - old.(int64)
 			if delta > v.MaxStep || delta < -v.MaxStep {
-				c.report(CodeMaxStep, p)
+				report(CodeMaxStep, p)
 			}
 		}
 	}
-	return sortDiagnostics(c.diags)
+	return sortDiagnostics(diags)
 }
 
 // backward reports whether x, a value of b's variable, moves back from old,
