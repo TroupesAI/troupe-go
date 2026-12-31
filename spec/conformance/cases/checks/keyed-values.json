@@ -1,5 +1,5 @@
 {
-  "description": "Recorded values of a keyed variable (Format 8.3, 8.5, 15.3): each key's value is checked against the variable, so a value of another type is INVALID_VALUE",
+  "description": "Character values and cast keys must name a character or seat in the story. Inventories check every value against its declaration (Format 8.1, 8.3, 8.5, 15.3).",
   "story": {
     "kind": "story",
     "scenarios": [
@@ -7,49 +7,54 @@
         "id": "s",
         "variables": [
           {
-            "id": "bond",
-            "type": "int",
-            "per": [
-              "north",
-              "south"
-            ],
-            "initial": 3,
-            "description": "d"
-          }
-        ]
-      }
-    ]
-  },
-  "session": {
-    "header": {
-      "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p"
-      ]
-    },
-    "messages": [
-      {
-        "id": "1",
-        "from": "player",
-        "content": [
+            "id": "leader",
+            "type": "character",
+            "description": "d",
+            "initial": "missing"
+          },
           {
-            "speaker": "p",
-            "text": "Hi."
+            "id": "friend",
+            "type": "character",
+            "description": "d",
+            "per": "cast",
+            "initialFor": {
+              "you": "missing"
+            }
+          },
+          {
+            "id": "bag",
+            "type": "int",
+            "description": "d",
+            "per": "*",
+            "initial": {
+              "glass": 1,
+              "salt": -1
+            },
+            "min": 0
+          },
+          {
+            "id": "crew",
+            "type": "character",
+            "description": "d",
+            "per": "*",
+            "initial": {
+              "watch": "missing"
+            }
           }
         ],
-        "changes": [
+        "openings": [
           {
-            "by": "player",
+            "id": "o",
             "set": {
-              "state.bond.south": "x"
+              "state.leader": "missing",
+              "state.friend.you": true,
+              "state.bag": {
+                "glass": 0,
+                "rope": "one"
+              },
+              "state.crew": {
+                "watch": "missing"
+              }
             }
           }
         ]
@@ -61,12 +66,41 @@
       "type": "check",
       "expect": {
         "codes": [
-          "INVALID_VALUE"
+          "INVALID_VALUE",
+          "UNKNOWN_REFERENCE"
         ],
         "includes": [
           {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/variables/0/initial"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/variables/1/initialFor/you"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/variables/3/initial/watch"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/state.leader"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/state.crew/watch"
+          },
+          {
             "code": "INVALID_VALUE",
-            "at": "message:1/changes/0/set/state.bond.south"
+            "at": "/scenarios/0/variables/2/initial/salt"
+          },
+          {
+            "code": "INVALID_VALUE",
+            "at": "/scenarios/0/openings/0/set/state.friend.you"
+          },
+          {
+            "code": "INVALID_VALUE",
+            "at": "/scenarios/0/openings/0/set/state.bag/rope"
           }
         ]
       }

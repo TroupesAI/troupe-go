@@ -1,67 +1,38 @@
 {
-  "description": "Recorded changes apply as written (Format 8.1, 8.6): by, maxStep and oneWay aren't checked, so a step beyond maxStep, a oneWay variable moving back, and a change by someone by doesn't list all apply; values are then normalized: clamped and deduplicated",
+  "description": "Recorded values keep their range, membership and order even when they break the current declaration's bounds, choices or instructions to writers (Format 8.1, 8.6, 9, 11.6).",
   "story": {
     "kind": "story",
-    "characters": [
-      {
-        "id": "a",
-        "name": "Ann",
-        "description": "Ann."
-      }
-    ],
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "a"
-          }
-        ],
         "variables": [
           {
             "id": "bell",
             "type": "int",
+            "description": "d",
             "min": 6,
             "max": 12,
             "initial": 6,
-            "by": [
-              "model"
-            ],
             "maxStep": 2,
-            "oneWay": true,
-            "description": "d"
-          },
-          {
-            "id": "trust",
-            "type": "int",
-            "min": 0,
-            "max": 100,
-            "initial": 50,
-            "by": [
-              "model"
-            ],
-            "maxStep": 20,
-            "description": "d"
+            "oneWay": true
           },
           {
             "id": "phase",
             "type": "enum",
+            "description": "d",
             "values": [
               "one",
-              "two",
-              "three"
-            ],
-            "initial": "two",
-            "by": [
-              "model"
+              "two"
             ],
             "oneWay": true,
-            "description": "d"
+            "labels": {
+              "lost": "Lost phase"
+            }
           },
           {
             "id": "tags",
             "type": "set",
+            "description": "d",
             "values": [
               "brave",
               "shy",
@@ -70,16 +41,16 @@
             "initial": [
               "shy"
             ],
-            "by": [
-              "model"
-            ],
             "oneWay": true,
-            "description": "d"
+            "labels": {
+              "unknown": "Retired"
+            }
           },
           {
             "id": "secret",
             "type": "int",
-            "description": "Nobody is meant to change it."
+            "description": "Only openings set it.",
+            "by": []
           }
         ]
       }
@@ -88,142 +59,112 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
+          "id": "you",
           "name": "Pat",
           "description": "Pat."
         }
-      ],
-      "players": [
-        "p"
       ]
     },
     "messages": [
       {
         "id": "1",
         "from": "player",
+        "char": "you",
         "content": [
           {
-            "speaker": "p",
             "text": "Go."
           }
-        ]
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you"
+          ],
+          "scene.players": [
+            "you"
+          ],
+          "state.phase": "two"
+        }
       },
       {
         "id": "2",
         "parent": "1",
         "from": "model",
-        "char": "a",
         "content": [
           {
-            "speaker": "a",
             "text": "Hours pass."
           }
         ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.bell": 20,
-              "state.trust": 91
-            }
-          }
-        ]
+        "set": {
+          "state.bell": 20,
+          "state.tags": [
+            "kind",
+            "brave"
+          ],
+          "state.secret": 4
+        }
       },
       {
         "id": "3",
         "parent": "2",
         "from": "model",
-        "char": "a",
         "content": [
           {
-            "speaker": "a",
             "text": "Back again."
           }
         ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.bell": 8,
-              "state.phase": "one",
-              "state.tags": [
-                "kind",
-                "brave",
-                "kind"
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "id": "4",
-        "parent": "3",
-        "from": "model",
-        "char": "a",
-        "content": [
-          {
-            "speaker": "a",
-            "text": "Hm."
-          }
-        ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.secret": 4
-            }
-          },
-          {
-            "by": "player",
-            "set": {
-              "state.bell": 9
-            }
-          }
-        ]
+        "set": {
+          "state.bell": 8,
+          "state.phase": "lost",
+          "state.tags": [
+            "unknown"
+          ]
+        }
       }
     ]
   },
   "tests": [
     {
       "type": "check",
-      "name": "changes beyond maxStep, against oneWay or by someone by doesn't list aren't failed checks",
       "expect": {
         "codes": []
       }
     },
     {
       "type": "state",
-      "name": "steps beyond maxStep apply: 20 is clamped to max, and trust moves by 41",
+      "name": "an excessive step, a lost set member and a model write to an opening-only value",
       "at": "2",
       "expect": {
-        "state.bell": 12,
-        "state.trust": 91
+        "state.bell": 20,
+        "state.tags": [
+          "kind",
+          "brave"
+        ],
+        "state.secret": 4
       }
     },
     {
       "type": "state",
-      "name": "oneWay variables moving back apply; the set loses shy and its duplicate",
+      "name": "the bell goes back and the new phase is absent from the declaration",
       "at": "3",
       "expect": {
         "state.bell": 8,
-        "state.phase": "one",
+        "state.phase": "lost",
         "state.tags": [
-          "brave",
-          "kind"
+          "unknown"
         ]
       }
     },
     {
-      "type": "state",
-      "name": "changes by someone by doesn't list apply",
-      "at": "4",
-      "expect": {
-        "state.secret": 4,
-        "state.bell": 9
-      }
+      "type": "macro",
+      "name": "labels outside the current choices have no effect",
+      "text": "{{state.phase}} / {{state.tags}}",
+      "at": "3",
+      "expect": "lost / unknown"
     }
   ]
 }

@@ -1,0 +1,313 @@
+{
+  "description": "A hidden player role starts offstage. A named audience can know a fact earlier than everyone else. The first appearance reveals the public profile and lore only along that branch (Format 6.1, 7.4, 8.6, 11.2).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea."
+      },
+      {
+        "id": "ghost",
+        "name": "The Ghost",
+        "description": "The Ghost.",
+        "summary": "A pale shadow.",
+        "aliases": [
+          "Shadow"
+        ],
+        "examples": [
+          [
+            {
+              "speaker": "char",
+              "text": "Boo."
+            }
+          ]
+        ],
+        "variables": [
+          {
+            "id": "age",
+            "type": "int",
+            "description": "d",
+            "initial": 91
+          }
+        ],
+        "entries": [
+          {
+            "id": "history",
+            "text": "history",
+            "knownBy": "everyone"
+          },
+          {
+            "id": "omen",
+            "text": "omen",
+            "knownBy": [
+              "ann"
+            ]
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "cast": [
+          {
+            "character": "ann"
+          },
+          {
+            "character": "bea"
+          },
+          {
+            "character": "ghost",
+            "player": true,
+            "spoiler": true,
+            "notes": "A former guide."
+          }
+        ],
+        "openings": [
+          {
+            "id": "o",
+            "set": {
+              "scene.present": [
+                "ann"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s"
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "opening": "o",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": [
+            "ghost"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "model",
+        "content": [
+          {
+            "text": "The ghost appears."
+          }
+        ],
+        "set": {
+          "scene.present": [
+            "ann",
+            "ghost"
+          ]
+        }
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "system",
+        "set": {
+          "scene.present": [
+            "ann"
+          ]
+        }
+      },
+      {
+        "id": "2b",
+        "parent": "1",
+        "from": "model",
+        "content": [
+          {
+            "text": "Only a shadow."
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "root",
+      "players": [
+        "ghost"
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann",
+            "bea"
+          ],
+          "scene.players": [
+            "ghost"
+          ]
+        }
+      }
+    },
+    {
+      "type": "root",
+      "opening": "o",
+      "players": [
+        "ghost"
+      ],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": [
+            "ghost"
+          ]
+        }
+      }
+    },
+    {
+      "type": "knows",
+      "at": "1",
+      "character": "ann",
+      "expect": [
+        "ann",
+        "bea",
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "knows",
+      "at": "1",
+      "character": "ghost",
+      "expect": [
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{scene.players}} | {{characters.ghost.age}}",
+      "expect": "The Ghost | 91",
+      "name": "an explicit substitution can reveal a spoiler or private value"
+    },
+    {
+      "type": "knows",
+      "at": "2",
+      "character": "ghost",
+      "expect": [
+        "ann",
+        "bea",
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "knows",
+      "at": "3",
+      "character": "ghost",
+      "expect": [
+        "ann",
+        "bea",
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "knows",
+      "at": "2b",
+      "character": "ghost",
+      "expect": [
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "knows",
+      "at": "3",
+      "character": "ghost",
+      "field": "variables",
+      "expect": [
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "knows",
+      "at": "3",
+      "character": "ghost",
+      "field": "examples",
+      "expect": [
+        "ghost",
+        "narrator"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "1",
+      "for": "ann",
+      "expect": [
+        "characters/ghost/omen"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "1",
+      "for": "bea",
+      "expect": []
+    },
+    {
+      "type": "active",
+      "at": "1",
+      "expect": [
+        "characters/ghost/history",
+        "characters/ghost/omen"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "3",
+      "for": "ann",
+      "expect": [
+        "characters/ghost/history",
+        "characters/ghost/omen"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "2b",
+      "for": "bea",
+      "expect": []
+    },
+    {
+      "type": "knows",
+      "message": "2b",
+      "part": 0,
+      "expect": [
+        "ann",
+        "narrator"
+      ]
+    }
+  ]
+}

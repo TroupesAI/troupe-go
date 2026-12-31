@@ -1,80 +1,74 @@
 {
-  "description": "A state key naming a key a keyed variable doesn't allow is UNKNOWN_STATE_KEY (Format 8.3, 8.5, 15.3)",
+  "description": "An opening writes cast variables one key at a time and inventories as a whole (Format 8.3, 8.5, 15.3). An invalid state key is UNKNOWN_REFERENCE regardless of value.",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
-        "description": "Ann."
-      },
+        "description": "Ann.",
+        "variables": [
+          {
+            "id": "nerve",
+            "type": "int",
+            "description": "d"
+          }
+        ]
+      }
+    ],
+    "worlds": [
       {
-        "id": "zed",
-        "name": "Zed",
-        "description": "Not in the cast."
+        "id": "w",
+        "name": "W",
+        "variables": [
+          {
+            "id": "tide",
+            "type": "int",
+            "description": "d"
+          }
+        ]
       }
     ],
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "a"
-          }
-        ],
         "variables": [
           {
             "id": "trust",
             "type": "int",
             "per": "cast",
-            "initial": 50,
             "description": "d"
           },
           {
-            "id": "rep",
+            "id": "bag",
             "type": "int",
-            "per": [
-              "watch"
-            ],
+            "per": "*",
             "description": "d"
           }
-        ]
-      }
-    ]
-  },
-  "session": {
-    "header": {
-      "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p"
-      ]
-    },
-    "messages": [
-      {
-        "id": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "x"
-          }
         ],
-        "changes": [
+        "openings": [
           {
-            "by": "player",
+            "id": "o",
             "set": {
-              "state.trust.zed": 90,
-              "state.rep.guild": 3
+              "state.trust": "x",
+              "state.trust.ghost": 1,
+              "state.bag.gold": 1,
+              "characters.ann.nerve.ann": 1,
+              "characters.w.tide": 1,
+              "worlds.ann.nerve": 1,
+              "worlds.w.missing": 1,
+              "state.other": 1
             }
+          }
+        ]
+      },
+      {
+        "id": "t",
+        "variables": [
+          {
+            "id": "other",
+            "type": "int",
+            "description": "d"
           }
         ]
       }
@@ -85,16 +79,40 @@
       "type": "check",
       "expect": {
         "codes": [
-          "UNKNOWN_STATE_KEY"
+          "UNKNOWN_REFERENCE"
         ],
         "includes": [
           {
-            "code": "UNKNOWN_STATE_KEY",
-            "at": "message:1/changes/0/set/state.trust.zed"
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/state.trust"
           },
           {
-            "code": "UNKNOWN_STATE_KEY",
-            "at": "message:1/changes/0/set/state.rep.guild"
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/state.trust.ghost"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/state.bag.gold"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/characters.ann.nerve.ann"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/characters.w.tide"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/worlds.ann.nerve"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/worlds.w.missing"
+          },
+          {
+            "code": "UNKNOWN_REFERENCE",
+            "at": "/scenarios/0/openings/0/set/state.other"
           }
         ]
       }

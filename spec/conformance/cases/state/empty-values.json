@@ -1,5 +1,5 @@
 {
-  "description": "Empty values that are values (Format 2.2, 3, 6, 8.5): warnings [] means no warning applies; scenario.worlds [] means no world is in use; \"\" and [] are state values, in initial values, an opening's set and recorded changes",
+  "description": "An opening can explicitly record empty strings and lists. An empty worlds list leaves all story worlds out (Format 2.2, 6.4, 8.5, 11.1).",
   "story": {
     "kind": "story",
     "warnings": [],
@@ -47,123 +47,35 @@
       }
     ]
   },
-  "session": {
-    "header": {
-      "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p"
-      ]
-    },
-    "messages": [
-      {
-        "id": "1",
-        "from": "system",
-        "content": [],
-        "changes": [
-          {
-            "by": "opening",
-            "set": {
-              "scene.location": "",
-              "state.inv": [],
-              "state.note": ""
-            }
-          }
-        ],
-        "opening": "o"
-      },
-      {
-        "id": "2",
-        "parent": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "Take it."
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.inv": [
-                "lamp"
-              ],
-              "state.note": "taken"
-            }
-          }
-        ]
-      },
-      {
-        "id": "3",
-        "parent": "2",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "Drop it."
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.inv": [],
-              "state.note": ""
-            }
-          }
-        ]
-      }
-    ]
-  },
   "tests": [
     {
       "type": "check",
-      "name": "warnings [], worlds [], initial [] and \"\", and \"\" and [] in set and changes are valid",
       "expect": {
         "codes": []
       }
     },
     {
       "type": "state",
-      "name": "no world is in use; empty initial values",
-      "expect": {
-        "state.inv": [],
-        "state.note": "",
-        "scene.location": ""
-      },
       "absent": [
-        "state.w.lamp"
-      ]
-    },
-    {
-      "type": "state",
-      "at": "2",
+        "worlds.w.lamp"
+      ],
       "expect": {
-        "state.inv": [
-          "lamp"
-        ],
-        "state.note": "taken"
+        "state.note": "",
+        "state.inv": []
       }
     },
     {
-      "type": "state",
-      "name": "[] and \"\" set values back to empty",
-      "at": "3",
+      "type": "root",
+      "opening": "o",
+      "players": [],
       "expect": {
-        "state.inv": [],
-        "state.note": "",
-        "scene.location": "",
-        "scene.present": [
-          "p"
-        ]
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": [],
+          "state.inv": [],
+          "state.note": ""
+        }
       }
     }
   ]

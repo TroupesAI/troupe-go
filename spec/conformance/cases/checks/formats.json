@@ -1,38 +1,21 @@
 {
-  "description": "Session lines are validated with format asserted (Format 15.3): a timestamp the pattern allows but date-time doesn't, at hour 25, is SCHEMA, and an unknown message field is UNKNOWN_FIELD",
-  "story": {
-    "kind": "story",
-    "scenarios": [
-      {
-        "id": "s"
-      }
-    ]
-  },
+  "description": "With format asserted, an hour of 25 fails even alongside an unknown field (Format 2.5, 15.3).",
   "session": {
     "header": {
       "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p"
-      ]
+      "id": "play",
+      "scenario": "s"
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": []
+        },
         "at": "2026-10-17T25:00:00Z",
-        "content": [
-          {
-            "text": "x"
-          }
-        ],
         "mood": "odd"
       }
     ]
@@ -42,8 +25,7 @@
       "type": "check",
       "expect": {
         "codes": [
-          "SCHEMA",
-          "UNKNOWN_FIELD"
+          "SCHEMA"
         ],
         "includes": [
           {
@@ -51,7 +33,7 @@
             "at": "message:1/at"
           },
           {
-            "code": "UNKNOWN_FIELD",
+            "code": "SCHEMA",
             "at": "message:1/mood"
           }
         ]

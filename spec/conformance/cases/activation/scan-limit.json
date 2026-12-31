@@ -1,0 +1,328 @@
+{
+  "description": "The scan counts the last 20 nonhidden messages with content before restricting parts to the recipient (Format 7.2, 11.4).",
+  "note": "Messages 5 and 6 are hidden or lack content. Message 7 counts even though Ann cannot see it. Message 2 falls out of the window at 24.",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s"
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Tell me about the lantern."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Hidden."
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "6",
+        "parent": "5",
+        "from": "system",
+        "set": {
+          "scene.location": ""
+        }
+      },
+      {
+        "id": "7",
+        "parent": "6",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well.",
+            "knownBy": [
+              "narrator"
+            ],
+            "speaker": "narrator"
+          }
+        ]
+      },
+      {
+        "id": "8",
+        "parent": "7",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "9",
+        "parent": "8",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "10",
+        "parent": "9",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "11",
+        "parent": "10",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "12",
+        "parent": "11",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "13",
+        "parent": "12",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "14",
+        "parent": "13",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "15",
+        "parent": "14",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "16",
+        "parent": "15",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "17",
+        "parent": "16",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "18",
+        "parent": "17",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "19",
+        "parent": "18",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "20",
+        "parent": "19",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "21",
+        "parent": "20",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "22",
+        "parent": "21",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "23",
+        "parent": "22",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      },
+      {
+        "id": "24",
+        "parent": "23",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Well."
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "condition",
+      "name": "message 2 is the 20th from the end",
+      "at": "23",
+      "expr": "hit('lantern')",
+      "expect": true,
+      "char": "ann"
+    },
+    {
+      "type": "condition",
+      "name": "the 21st",
+      "at": "24",
+      "expr": "hit('lantern')",
+      "expect": false,
+      "char": "ann"
+    }
+  ]
+}

@@ -5,106 +5,109 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"maps"
-	"math/rand/v2"
 	"slices"
-	"strings"
-
-	"github.com/TroupesAI/troupe-go/internal/macro"
+	"unicode/utf8"
 )
 
-// Root returns the root a session starts with when it plays the scenario's
-// opening with the ID opening (Format 11.1): a system message naming the
-// opening. Its content is the opening's as written, with each pick replaced by
-// the option r chooses, escaped, or empty when the opening has none. When the
-// opening has a set, the root records it as its first change, by "opening",
-// without the state keys of each cast member marked player that players
-// doesn't list, its character's variables and its key of "cast" variables, and
-// with the players' characters added to the scene.present it sets. When no
-// state key is left, it records no change. The caller gives the root its ID,
-// and its at.
+// Root makes a system root for opening, or a start without one when opening
+// is empty (Format 11.1). It applies the opening, player choices for variables
+// whose By includes "player", then the message's own changes. draw chooses
+// a zero-based option for each random macro in the retained parts.
 //
-// It fails when the scenario has no such opening.
-func (pl *Play) Root(opening string, r *rand.Rand) (Message, error) {
+// It returns no message on an unknown opening, invalid choice or overflow.
+// The caller supplies the ID and timestamp before writing the session.
+func (pl *Play) Root(opening string, players []string, choices, changes map[string]jsontext.Value, draw func(int) int) (Message, error) {
 	sc := pl.scope
-	i := slices.IndexFunc(sc.scenario.Openings, func(o Opening) bool { return o.ID == opening })
-	if i < 0 {
-		return Message{}, errors.New("troupe: the scenario has no opening " + opening)
+	var o Opening
+	if opening != "" {
+		i := slices.IndexFunc(sc.scenario.Openings, func(o Opening) bool { return o.ID == opening })
+		if i < 0 {
+			return Message{}, errors.New("troupe: the scenario has no opening " + opening)
+		}
+		o = sc.scenario.Openings[i]
 	}
-	o := &sc.scenario.Openings[i]
-	root := Message{Opening: o.ID, From: "system", Content: []Part{}}
-	for _, p := range o.Content {
-		p.Text = choosePicks(p.Text, r)
-		p.Alt = choosePicks(p.Alt, r)
-		root.Content = append(root.Content, p)
+
+	if len(players) > 1000 || len(index(players)) != len(players) {
+		return Message{}, errors.New("troupe: invalid starting players")
 	}
-	if o.Set != nil {
-		set := maps.Clone(o.Set)
-		for _, m := range sc.scenario.Cast {
-			if m.Player && m.Character != "" && !slices.Contains(sc.players, m.Character) {
-				maps.DeleteFunc(set, func(key string, _ jsontext.Value) bool { return sc.seatKey(key, m.Character) })
+	start := pl.initial.clone()
+	start.join(sc, players, true, &ownership{})
+	vacant := func(id string) bool {
+		return !start.joined[id] && (sc.openingKeys[id] || flag(sc.member(id).Player))
+	}
+	var present []string
+	if raw := o.Set["scene.present"]; raw != nil {
+		if json.Unmarshal(raw, &present) != nil {
+			return Message{}, errors.New("troupe: invalid opening presence")
+		}
+		present = slices.DeleteFunc(present, vacant)
+		for _, id := range players {
+			if !flag(sc.member(id).Spoiler) && !slices.Contains(present, id) {
+				present = append(present, id)
 			}
 		}
-		if raw, ok := set["scene.present"]; ok {
-			set["scene.present"] = addPlayers(raw, sc.players)
+	} else {
+		for _, id := range start.cast {
+			if !flag(sc.member(id).Spoiler) {
+				present = append(present, id)
+			}
 		}
-		if len(set) > 0 {
-			root.Changes = []Change{{By: "opening", Set: set}}
+	}
+	root := Message{Opening: opening, From: "system", Set: map[string]jsontext.Value{"scene.location": jsontext.Value(`""`)}}
+	maps.Copy(root.Set, o.Set)
+	for key, ids := range map[string][]string{"scene.players": players, "scene.present": present} {
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return Message{}, errors.New("troupe: invalid starting scene")
 		}
+		root.Set[key] = raw
+	}
+	invalidChoice := errors.New("troupe: invalid starting choice")
+	for key, raw := range choices {
+		b, _, ok := sc.openingVariable(key)
+		if !ok || !slices.Contains(b.v.By, "player") {
+			return Message{}, invalidChoice
+		}
+		if _, ok := value(b.v, b.values, raw); !ok {
+			return Message{}, invalidChoice
+		}
+		root.Set[key] = raw
+	}
+	maps.Copy(root.Set, changes)
+	at := pl.Apply(pl.Initial(), &root)
+
+	// Bound the entire line as parts expand, before retaining more than
+	// the line can hold. Its ID needs at least one byte (Format 2.3, 9, 14).
+	data, err := json.Marshal(root, jsontext.CanonicalizeRawFloats(true))
+	if err != nil || len(data) >= maxStorySize || len(at.s.present) > 1000 || len(at.s.players) > 1000 {
+		return Message{}, errors.New("troupe: invalid root set")
+	}
+	size := len(data)
+	for _, part := range o.Content {
+		if vacant(part.Speaker) {
+			continue
+		}
+		c := RenderContext{State: at, Char: part.speaker(&root), Owner: "scenarios/" + sc.scenario.ID}
+		text := &part.Text
+		if part.Src != "" {
+			text = &part.Alt
+		}
+		var ok bool
+		*text, ok = pl.render(*text, c, draw, true)
+		if !ok || utf8.RuneCountInString(*text) > maxPartText {
+			return Message{}, errors.New("troupe: opening exceeds the text limit")
+		}
+		if len(root.Content) == 0 {
+			size += len(`,"content":[]`)
+		} else {
+			size++
+		}
+		data, err := json.Marshal(part, jsontext.CanonicalizeRawFloats(true))
+		size += len(data)
+		if err != nil || size >= maxStorySize {
+			return Message{}, errors.New("troupe: opening exceeds the line limit")
+		}
+		root.Content = append(root.Content, part)
 	}
 	return root, nil
-}
-
-// seatKey reports whether key writes a variable of the character id, or its
-// key of a "cast" variable in use.
-func (sc *scope) seatKey(key, id string) bool {
-	if strings.HasPrefix(key, "state."+id+".") {
-		return true
-	}
-	name, k, ok := strings.CutLast(key, ".")
-	if !ok || k != id {
-		return false
-	}
-	b, ok := sc.byName[name]
-	return ok && b.v.Per.Cast
-}
-
-// choosePicks returns text with each pick replaced by the option r chooses,
-// escaped so that it resolves to exactly that option (Format 9, 11.1).
-func choosePicks(text string, r *rand.Rand) string {
-	tokens, _ := macro.Parse(text)
-	var b strings.Builder
-	last := 0
-	for _, t := range tokens {
-		if t.Kind == macro.Pick {
-			b.WriteString(text[last:t.Offset])
-			b.WriteString(Escape(t.Options[r.IntN(len(t.Options))]))
-			last = t.Offset + len(t.Text)
-		}
-	}
-	b.WriteString(text[last:])
-	return b.String()
-}
-
-// addPlayers returns raw, a scene.present value, with the players it doesn't
-// list added. A value that isn't a list of strings is kept as written: it is
-// INVALID_VALUE.
-func addPlayers(raw jsontext.Value, players []string) jsontext.Value {
-	var ids []string
-	if json.Unmarshal(raw, &ids) != nil {
-		return raw
-	}
-	n := len(ids)
-	for _, p := range players {
-		if !slices.Contains(ids, p) {
-			ids = append(ids, p)
-		}
-	}
-	if len(ids) == n {
-		return raw
-	}
-	out, err := json.Marshal(ids)
-	if err != nil {
-		panic(err) // strings that read as I-JSON
-	}
-	return out
 }

@@ -1,5 +1,5 @@
 {
-  "description": "A {{ that starts no macro is UNKNOWN_MACRO only when the text from it to the next }} holds no macro the scan finds (Format 9, 15.3): in {{{char}} and {{a{{char}} the scan keeps the first { and finds {{char}}, so neither is reported.",
+  "description": "Unknown forms are literal. Scanning continues after the first brace and can find a macro inside (Format 9).",
   "story": {
     "kind": "story",
     "scenarios": [
@@ -12,7 +12,7 @@
           },
           {
             "id": "text_before",
-            "text": "{{a{{char}} waves."
+            "text": "{{future}} {{a{{char}} waves."
           }
         ]
       }

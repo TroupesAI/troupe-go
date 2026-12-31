@@ -1,0 +1,270 @@
+{
+  "description": "{{char}} follows the text's owner or recipient. {{player}} follows the latest player with content who still plays on this branch, regardless of the quoted speaker (Format 6.1, 9, 11.1).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w",
+        "name": "W"
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "narratorName": "el narrador",
+        "cast": [
+          {
+            "seat": "boss",
+            "notes": "{{char}} hired Ann."
+          },
+          {
+            "character": "ann"
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "boss",
+          "name": "Pat",
+          "description": "Pat."
+        },
+        {
+          "id": "quin",
+          "name": "Quin",
+          "description": "Quin."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "boss",
+            "ann",
+            "quin"
+          ],
+          "scene.players": [
+            "boss",
+            "quin"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "player",
+        "char": "quin",
+        "content": [
+          {
+            "text": "Hi.",
+            "speaker": "ann"
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "player",
+        "content": [
+          {
+            "text": "A long pause."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Yes?"
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "player",
+        "char": "boss",
+        "set": {
+          "scene.location": ""
+        }
+      },
+      {
+        "id": "6",
+        "parent": "5",
+        "from": "player",
+        "char": "boss",
+        "content": [
+          {
+            "text": "I leave the key behind."
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "7",
+        "parent": "6",
+        "from": "player",
+        "char": "boss",
+        "content": [
+          {
+            "text": "Bye."
+          }
+        ],
+        "set": {
+          "scene.players": [
+            "ann",
+            "quin"
+          ]
+        }
+      },
+      {
+        "id": "8",
+        "parent": "7",
+        "from": "system",
+        "set": {
+          "scene.players": []
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "macro",
+      "name": "a scenario's text, for Ann",
+      "for": "ann",
+      "at": "1",
+      "text": "{{char}}",
+      "expect": "Ann"
+    },
+    {
+      "type": "macro",
+      "name": "a world's text, for the player's character",
+      "for": "boss",
+      "at": "1",
+      "owner": "w",
+      "text": "{{char}}",
+      "expect": "Pat"
+    },
+    {
+      "type": "macro",
+      "name": "for the narrator",
+      "for": "narrator",
+      "at": "1",
+      "text": "{{char}} describe la escena.",
+      "expect": "el narrador describe la escena."
+    },
+    {
+      "type": "macro",
+      "name": "with no message being written it is no one",
+      "at": "1",
+      "text": "{{char}}",
+      "expect": "{{char}}"
+    },
+    {
+      "type": "macro",
+      "name": "a character's text, whoever the message is for",
+      "for": "narrator",
+      "at": "1",
+      "owner": "ann",
+      "text": "{{char}}",
+      "expect": "Ann"
+    },
+    {
+      "type": "macro",
+      "name": "the owner of a session character's entry",
+      "at": "1",
+      "owner": "quin",
+      "text": "{{char}}",
+      "expect": "Quin"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "for": "ann",
+      "text": "{{char}} hired Ann.",
+      "notes": "boss",
+      "expect": "Pat hired Ann."
+    },
+    {
+      "type": "macro",
+      "name": "the first player before anyone speaks",
+      "at": "1",
+      "text": "{{player}}",
+      "expect": "Pat"
+    },
+    {
+      "type": "macro",
+      "name": "the latest player message's char",
+      "at": "2",
+      "text": "{{player}}",
+      "expect": "Quin"
+    },
+    {
+      "type": "macro",
+      "name": "a player message without char doesn't change it, nor does a model message",
+      "at": "4",
+      "text": "{{player}}",
+      "expect": "Quin"
+    },
+    {
+      "type": "macro",
+      "name": "an edit without content cannot change the answer",
+      "at": "5",
+      "text": "{{player}}",
+      "expect": "Quin"
+    },
+    {
+      "type": "macro",
+      "name": "a hidden message counts",
+      "at": "6",
+      "text": "{{player}}",
+      "expect": "Pat"
+    },
+    {
+      "type": "macro",
+      "name": "Quin still plays after Pat leaves",
+      "at": "7",
+      "text": "{{player}}",
+      "expect": "Quin"
+    },
+    {
+      "type": "macro",
+      "name": "nobody plays, so it is no one",
+      "at": "8",
+      "text": "{{player}}",
+      "expect": "{{player}}"
+    },
+    {
+      "type": "condition",
+      "at": "7",
+      "expr": "player == 'quin' && size(scene.players) == 2 && 'ann' in scene.players && 'quin' in scene.players",
+      "expect": true
+    }
+  ]
+}

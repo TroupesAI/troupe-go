@@ -11,27 +11,17 @@ import (
 // judges.
 type Code string
 
-// The codes of Format 15.3. Reading reports the first four, and Check the
-// others.
+// The codes of Format 15.3.
 const (
-	CodeUnreadable         Code = "UNREADABLE"
-	CodeUnsupportedVersion Code = "UNSUPPORTED_VERSION"
-	CodeSchema             Code = "SCHEMA"
-	CodeUnknownField       Code = "UNKNOWN_FIELD"
-	CodeDuplicateID        Code = "DUPLICATE_ID"
-	CodeUnknownScenario    Code = "UNKNOWN_SCENARIO"
-	CodeUnknownCharacter   Code = "UNKNOWN_CHARACTER"
-	CodeUnknownWorld       Code = "UNKNOWN_WORLD"
-	CodeUnknownLocation    Code = "UNKNOWN_LOCATION"
-	CodeUnknownOpening     Code = "UNKNOWN_OPENING"
-	CodeUnknownEntry       Code = "UNKNOWN_ENTRY"
-	CodeUnknownStateKey    Code = "UNKNOWN_STATE_KEY"
-	CodeInvalidValue       Code = "INVALID_VALUE"
-	CodeUnknownMessage     Code = "UNKNOWN_MESSAGE"
-	CodeInvalidPlayer      Code = "INVALID_PLAYER"
-	CodeUnknownMacro       Code = "UNKNOWN_MACRO"
-	CodeRegexError         Code = "REGEX_ERROR"
-	CodeCELError           Code = "CEL_ERROR"
+	CodeUnreadable           Code = "UNREADABLE"
+	CodeUnsupportedVersion   Code = "UNSUPPORTED_VERSION"
+	CodeUnsupportedOrInvalid Code = "UNSUPPORTED_OR_INVALID"
+	CodeSchema               Code = "SCHEMA"
+	CodeDuplicateID          Code = "DUPLICATE_ID"
+	CodeUnknownReference     Code = "UNKNOWN_REFERENCE"
+	CodeInvalidValue         Code = "INVALID_VALUE"
+	CodeConditionError       Code = "CONDITION_ERROR"
+	CodeInvalidMacro         Code = "INVALID_MACRO"
 )
 
 // The codes of a change that breaks its variable's by, maxStep or oneWay,
@@ -59,11 +49,14 @@ type Diagnostic struct {
 	// Pointer is a JSON Pointer within the document, or for CheckChanges
 	// within the message.
 	Pointer string
+	// Incomplete marks the last diagnostic of a document with more than
+	// 1,000 failures. The rest aren't reported (Format 15.3).
+	Incomplete bool
 }
 
 // Location gives where the diagnostic is in the conformance suite's form,
-// without the file: "/scenarios/0/when" in a story, "header/players" in a
-// session's header, and "message:3/changes/0" in a message. A message line
+// without the file: "/scenarios/0/entries/0/when" in a story, "header/head" in a
+// session's header, and "message:3/parent" in a message. A message line
 // without a valid ID is "line:<n>" instead, and a diagnostic from
 // CheckChanges is its pointer within the message.
 func (d Diagnostic) Location() string {

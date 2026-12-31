@@ -1,10 +1,10 @@
 {
-  "description": "State (Format 8.1, 8.6): defaults, initial, changes in path order and array order, branches, the scene",
+  "description": "A branch inherits its ancestors' values. Empty strings and lists overwrite earlier values. With no message specified, head selects a branch even when another ends later (Format 8.5, 8.6, 11).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann."
       }
@@ -28,12 +28,6 @@
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "a"
-          }
-        ],
         "variables": [
           {
             "id": "flag",
@@ -41,44 +35,32 @@
             "description": "d"
           },
           {
-            "id": "lvl",
+            "id": "gold",
             "type": "int",
-            "min": 3,
-            "description": "default 0 raised to min"
+            "description": "d",
+            "initial": 5,
+            "by": [
+              "player"
+            ]
           },
           {
-            "id": "debt",
-            "type": "int",
-            "max": -1,
-            "description": "default 0 lowered to max"
+            "id": "inv",
+            "type": "set",
+            "description": "d"
           },
           {
-            "id": "name",
+            "id": "note",
             "type": "string",
             "description": "d"
           },
           {
             "id": "phase",
             "type": "enum",
+            "description": "d",
             "values": [
               "setup",
               "heist"
-            ],
-            "description": "default: the first value"
-          },
-          {
-            "id": "inv",
-            "type": "set",
-            "description": "free-form set, default []"
-          },
-          {
-            "id": "gold",
-            "type": "int",
-            "initial": 5,
-            "by": [
-              "player"
-            ],
-            "description": "d"
+            ]
           }
         ]
       }
@@ -87,92 +69,83 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
+          "id": "you",
           "name": "Pat",
           "description": "Pat."
         }
       ],
-      "players": [
-        "p"
-      ]
+      "head": "2b"
     },
     "messages": [
       {
         "id": "1",
         "from": "player",
+        "char": "you",
         "content": [
           {
             "text": "Start."
           }
         ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.gold": 6,
-              "scene.location": "hall"
-            }
-          },
-          {
-            "by": "player",
-            "set": {
-              "state.gold": 7
-            }
-          }
-        ]
+        "set": {
+          "scene.location": "hall",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ],
+          "state.gold": 6
+        }
       },
       {
         "id": "2",
         "parent": "1",
         "from": "model",
-        "char": "a",
+        "char": "ann",
         "content": [
           {
             "text": "A."
           }
         ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.inv": [
-                "rope"
-              ],
-              "scene.location": "yard"
-            }
-          },
-          {
-            "by": "model",
-            "set": {
-              "state.phase": "heist"
-            }
-          }
-        ]
+        "set": {
+          "state.inv": [
+            "rope"
+          ],
+          "state.note": "x",
+          "state.phase": "heist",
+          "scene.location": "yard"
+        }
       },
       {
         "id": "3",
         "parent": "2",
         "from": "player",
+        "char": "you",
         "content": [
           {
             "text": "B."
           }
         ],
-        "changes": [
+        "set": {
+          "state.gold": 9,
+          "state.inv": [],
+          "state.note": "",
+          "scene.location": ""
+        }
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "model",
+        "char": "ann",
+        "content": [
           {
-            "by": "player",
-            "set": {
-              "state.gold": 8
-            }
-          },
-          {
-            "by": "player",
-            "set": {
-              "state.gold": 9
-            }
+            "text": "C."
           }
         ]
       },
@@ -180,88 +153,94 @@
         "id": "2b",
         "parent": "1",
         "from": "model",
-        "char": "a",
+        "char": "ann",
         "content": [
           {
             "text": "Other."
           }
         ],
-        "changes": [
+        "set": {
+          "scene.present": [
+            "ann"
+          ]
+        }
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "player",
+        "char": "you",
+        "content": [
           {
-            "by": "model",
-            "set": {
-              "scene.present": [
-                "a"
-              ]
-            }
+            "text": "D."
           }
-        ]
+        ],
+        "set": {
+          "state.gold": 10
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "state",
-      "name": "initial state, before any message",
+      "type": "check",
       "expect": {
-        "state.flag": false,
-        "state.lvl": 3,
-        "state.debt": -1,
-        "state.name": "",
-        "state.phase": "setup",
-        "state.inv": [],
-        "state.gold": 5,
-        "scene.location": "",
-        "scene.present": [
-          "p",
-          "a"
-        ]
+        "codes": []
       }
     },
     {
       "type": "state",
-      "name": "a message's state includes its own changes",
+      "name": "a message's state includes its own set",
       "at": "1",
       "expect": {
-        "state.gold": 7,
+        "state.gold": 6,
         "scene.location": "hall"
       }
     },
     {
       "type": "state",
-      "name": "changes apply in path order and array order",
-      "at": "3",
+      "at": "2",
       "expect": {
-        "state.gold": 9,
+        "state.gold": 6,
         "state.inv": [
           "rope"
         ],
+        "state.note": "x",
         "state.phase": "heist",
-        "scene.location": "yard",
+        "scene.location": "yard"
+      }
+    },
+    {
+      "type": "state",
+      "name": "the last value on the path, \"\" and [] included",
+      "at": "4",
+      "expect": {
+        "state.flag": false,
+        "state.gold": 9,
+        "state.inv": [],
+        "state.note": "",
+        "state.phase": "heist",
+        "scene.location": "",
         "scene.present": [
-          "p",
-          "a"
+          "you",
+          "ann"
+        ],
+        "scene.players": [
+          "you"
         ]
       }
     },
     {
       "type": "state",
-      "name": "branches never share state",
-      "at": "2b",
+      "name": "the session's head, on a branch of its own",
       "expect": {
-        "state.gold": 7,
+        "state.gold": 6,
         "state.inv": [],
         "state.phase": "setup",
         "scene.location": "hall",
         "scene.present": [
-          "a"
+          "ann"
         ]
-      }
-    },
-    {
-      "type": "check",
-      "expect": {
-        "codes": []
       }
     }
   ]

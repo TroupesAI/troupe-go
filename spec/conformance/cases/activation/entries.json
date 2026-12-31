@@ -1,0 +1,286 @@
+{
+  "description": "Keywords and retrieval are alternatives. Knowledge, conditions, disabled and chance still apply to either (Format 7.2, 7.4).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "variables": [
+          {
+            "id": "open",
+            "type": "bool",
+            "description": "d"
+          }
+        ],
+        "entries": [
+          {
+            "id": "always",
+            "text": "always",
+            "chance": 100
+          },
+          {
+            "id": "off",
+            "text": "off",
+            "disabled": true
+          },
+          {
+            "id": "gate",
+            "text": "gate",
+            "when": "state.open"
+          },
+          {
+            "id": "error",
+            "text": "error",
+            "when": "hour >= 0"
+          },
+          {
+            "id": "bell",
+            "text": "bell",
+            "keywords": [
+              "gong",
+              "bell"
+            ]
+          },
+          {
+            "id": "bell_gate",
+            "text": "bell_gate",
+            "keywords": [
+              "bell"
+            ],
+            "when": "state.open"
+          },
+          {
+            "id": "lantern",
+            "text": "lantern",
+            "keywords": [
+              "*ＬＡＮＴＥＲＮ*"
+            ]
+          },
+          {
+            "id": "fact",
+            "text": "fact",
+            "retrievable": true
+          },
+          {
+            "id": "fact_bell",
+            "text": "fact_bell",
+            "retrievable": true,
+            "keywords": [
+              "bell"
+            ]
+          },
+          {
+            "id": "fact_gate",
+            "text": "fact_gate",
+            "retrievable": true,
+            "when": "state.open"
+          },
+          {
+            "id": "fact_off",
+            "text": "fact_off",
+            "retrievable": true,
+            "disabled": true
+          },
+          {
+            "id": "ann_only",
+            "text": "ann_only",
+            "knownBy": [
+              "ann"
+            ]
+          },
+          {
+            "id": "fact_ann",
+            "text": "fact_ann",
+            "retrievable": true,
+            "knownBy": [
+              "ann"
+            ]
+          },
+          {
+            "id": "narrator_only",
+            "text": "narrator_only",
+            "knownBy": [
+              "narrator"
+            ]
+          },
+          {
+            "id": "everyone",
+            "text": "everyone",
+            "knownBy": "everyone"
+          },
+          {
+            "id": "never",
+            "text": "never",
+            "chance": 0
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "The bell!"
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann",
+            "bea"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "system",
+        "set": {
+          "state.open": true
+        }
+      },
+      {
+        "id": "2b",
+        "parent": "1",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Moonlanterns, everywhere."
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "active",
+      "name": "for Ann",
+      "for": "ann",
+      "at": "1",
+      "expect": [
+        "scenarios/s/always",
+        "scenarios/s/ann_only",
+        "scenarios/s/bell",
+        "scenarios/s/everyone",
+        "scenarios/s/fact_bell"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "for Bea",
+      "for": "bea",
+      "at": "1",
+      "expect": [
+        "scenarios/s/always",
+        "scenarios/s/bell",
+        "scenarios/s/everyone",
+        "scenarios/s/fact_bell"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "for the narrator",
+      "for": "narrator",
+      "at": "1",
+      "expect": [
+        "scenarios/s/always",
+        "scenarios/s/ann_only",
+        "scenarios/s/bell",
+        "scenarios/s/everyone",
+        "scenarios/s/fact_bell",
+        "scenarios/s/narrator_only"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "retrieval respects the audience, condition and retrievable flag",
+      "for": "bea",
+      "at": "1",
+      "retrieved": [
+        "scenarios/s/fact",
+        "scenarios/s/fact_bell",
+        "scenarios/s/fact_gate",
+        "scenarios/s/fact_off",
+        "scenarios/s/fact_ann",
+        "scenarios/s/lantern"
+      ],
+      "expect": [
+        "scenarios/s/always",
+        "scenarios/s/bell",
+        "scenarios/s/everyone",
+        "scenarios/s/fact",
+        "scenarios/s/fact_bell"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "once the condition holds",
+      "for": "bea",
+      "at": "2",
+      "retrieved": [
+        "scenarios/s/fact_gate"
+      ],
+      "expect": [
+        "scenarios/s/always",
+        "scenarios/s/bell",
+        "scenarios/s/bell_gate",
+        "scenarios/s/everyone",
+        "scenarios/s/fact_bell",
+        "scenarios/s/fact_gate",
+        "scenarios/s/gate"
+      ]
+    },
+    {
+      "type": "active",
+      "for": "bea",
+      "at": "2b",
+      "expect": [
+        "scenarios/s/always",
+        "scenarios/s/bell",
+        "scenarios/s/everyone",
+        "scenarios/s/fact_bell",
+        "scenarios/s/lantern"
+      ]
+    }
+  ]
+}

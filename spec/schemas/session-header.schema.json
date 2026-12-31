@@ -1,12 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://docs.troupes.ai/schema/0.15/session-header.schema.json",
+  "$id": "https://docs.troupes.ai/schema/0.16/session-header.schema.json",
   "title": "Troupe session header",
   "description": "The first line of a Troupe session.",
   "type": "object",
   "required": [
     "troupe",
     "kind",
+    "id",
     "scenario"
   ],
   "additionalProperties": false,
@@ -20,45 +21,61 @@
     "kind": {
       "const": "session"
     },
-    "name": {
-      "$ref": "story.schema.json#/$defs/nonEmpty"
-    },
-    "story": {
+    "id": {
       "$ref": "story.schema.json#/$defs/opaqueId"
     },
-    "boundaries": {
-      "$ref": "story.schema.json#/$defs/boundaries"
+    "name": {
+      "$ref": "story.schema.json#/$defs/oneLine"
+    },
+    "story": {
+      "$ref": "#/$defs/storyRef"
     },
     "scenario": {
-      "$ref": "story.schema.json#/$defs/ownerId"
+      "$ref": "story.schema.json#/$defs/settingId"
+    },
+    "note": {
+      "$ref": "story.schema.json#/$defs/longText"
     },
     "characters": {
       "type": "array",
       "items": {
         "$ref": "story.schema.json#/$defs/character"
       },
-      "minItems": 1
-    },
-    "players": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "$ref": "story.schema.json#/$defs/characterId"
-      },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 256
     },
     "worlds": {
       "type": "array",
       "items": {
         "$ref": "story.schema.json#/$defs/world"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 256
     },
     "head": {
       "$ref": "story.schema.json#/$defs/opaqueId"
     },
     "ext": {
       "$ref": "story.schema.json#/$defs/ext"
+    }
+  },
+  "$defs": {
+    "storyRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "story.schema.json#/$defs/opaqueId"
+        },
+        "name": {
+          "$ref": "story.schema.json#/$defs/oneLine"
+        },
+        "version": {
+          "$ref": "story.schema.json#/$defs/nonEmpty"
+        }
+      },
+      "description": "The story as it was when last played.",
+      "minProperties": 1
     }
   }
 }

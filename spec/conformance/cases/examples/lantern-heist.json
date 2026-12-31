@@ -1,87 +1,118 @@
 {
-  "description": "Format Appendix B.2 and B.3: every checkable claim about The Lantern Heist and its session (Format 7.4, 8.6, 9, 10, 11.5)",
-  "note": "The session's mara fills the scenario's seat, so the cast is mara, elena and kai. trust is per cast, with initial {\"*\": 50, \"elena\": 70, \"kai\": 40}. approach starts at its first value.",
+  "description": "Mara takes the boss seat. A choice of opening changes the scene. Alternative replies record independent changes (Format Appendix B.2 and B.3, 7.4, 8.6, 9, 10, 11.5).",
   "storyFile": "../../../examples/lantern-heist/story.json",
-  "sessionFile": "../../../examples/lantern-heist/sessions/heist.troupe-session.jsonl",
+  "sessionFile": "../../../examples/lantern-heist/session.jsonl",
   "tests": [
     {
       "type": "check",
-      "name": "B.2 and B.3 are valid",
       "expect": {
         "codes": []
       }
     },
     {
-      "type": "state",
-      "name": "before the root: initial values, the whole cast present",
+      "type": "root",
+      "name": "the session's first message is the root this opening makes",
+      "opening": "rooftop_briefing",
+      "players": [
+        "boss"
+      ],
       "expect": {
-        "state.bell": 6,
-        "state.trust.mara": 50,
-        "state.trust.elena": 70,
-        "state.trust.kai": 40,
-        "state.approach": "quiet",
-        "state.kai.nerve": 0,
-        "state.key_revealed": false,
-        "state.kai_confessed": false,
-        "scene.location": "",
-        "scene.present": [
-          "mara",
-          "elena",
-          "kai"
-        ]
+        "content": [
+          {
+            "text": "Rain hammers the slate roofs above the Duke's manor."
+          },
+          {
+            "speaker": "elena",
+            "text": "*Elena unrolls a soaked map.* Two guards on the east stair. We go at the eighth bell."
+          },
+          {
+            "speaker": "kai",
+            "text": "Or we go now, while they're drunk. *He grins at Mara.* Your call, boss."
+          }
+        ],
+        "set": {
+          "scene.location": "rooftops",
+          "scene.present": [
+            "boss",
+            "elena",
+            "kai"
+          ],
+          "scene.players": [
+            "boss"
+          ]
+        }
+      }
+    },
+    {
+      "type": "root",
+      "name": "the other opening",
+      "opening": "caught",
+      "players": [
+        "boss"
+      ],
+      "expect": {
+        "content": [
+          {
+            "text": "Water laps at your knees. The vault door has slammed shut behind you, and Kai is nowhere to be seen."
+          },
+          {
+            "speaker": "elena",
+            "text": "He was supposed to hold that door. *She doesn't look surprised.*"
+          }
+        ],
+        "set": {
+          "scene.location": "vault",
+          "scene.present": [
+            "elena",
+            "boss"
+          ],
+          "scene.players": [
+            "boss"
+          ],
+          "state.bell": 11
+        }
       }
     },
     {
       "type": "state",
-      "name": "the root records the opening's set",
       "at": "1",
       "expect": {
         "scene.location": "rooftops",
-        "scene.present": [
-          "mara",
-          "elena",
-          "kai"
-        ],
-        "state.bell": 6
+        "state.bell": 6,
+        "state.trust.boss": 50,
+        "state.trust.elena": 70,
+        "state.trust.kai": 40,
+        "state.approach": "quiet",
+        "characters.kai.nerve": 0,
+        "characters.elena.key_revealed": false,
+        "characters.kai.confessed": false
       }
     },
     {
       "type": "state",
-      "name": "the player's choice",
-      "at": "2",
-      "expect": {
-        "state.approach": "quiet"
-      }
-    },
-    {
-      "type": "state",
-      "name": "branch 3: Kai has left, rattled",
       "at": "3",
       "expect": {
         "scene.present": [
-          "mara",
+          "boss",
           "elena"
         ],
         "state.bell": 6,
         "state.trust.kai": 40,
-        "state.kai.nerve": 1
+        "characters.kai.nerve": 1
       }
     },
     {
       "type": "state",
-      "name": "branch 4: the seventh bell, more trust",
       "at": "4",
       "expect": {
         "scene.present": [
-          "mara",
+          "boss",
           "elena",
           "kai"
         ],
         "state.bell": 7,
         "state.trust.kai": 50,
-        "state.kai.nerve": 0,
-        "state.trust.mara": 50,
-        "state.trust.elena": 70
+        "characters.kai.nerve": 0
       }
     },
     {
@@ -92,21 +123,21 @@
       "expect": "The last bell to ring was the 7th. The plan: Slip in unseen."
     },
     {
-      "type": "cel",
+      "type": "condition",
       "name": "the guards entry's condition on the rooftops",
       "at": "3",
       "expr": "'manor' in scene.within",
       "expect": true
     },
     {
-      "type": "cel",
+      "type": "condition",
       "name": "the patrol entry's condition",
       "at": "4",
       "expr": "scene.location == 'rooftops'",
       "expect": true
     },
     {
-      "type": "cel",
+      "type": "condition",
       "name": "the late entry's condition",
       "at": "4",
       "expr": "state.bell >= 10",
@@ -123,22 +154,21 @@
     },
     {
       "type": "knows",
-      "name": "Kai's thought is his alone",
       "message": "4",
       "part": 2,
       "expect": [
-        "kai"
+        "kai",
+        "narrator"
       ]
     },
     {
       "type": "knows",
-      "name": "the seventh bell: everyone present, and the narrator",
       "message": "4",
       "part": 0,
       "expect": [
+        "boss",
         "elena",
         "kai",
-        "mara",
         "narrator"
       ]
     }

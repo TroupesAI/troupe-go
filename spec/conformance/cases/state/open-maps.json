@@ -1,10 +1,10 @@
 {
-  "description": "Open \"*\" maps (Format 8.1, 8.3, 9): no initial; keys start absent and appear when a change sets them; a key whose normalized value is the type's default is removed, including a value that clamps to it; keys are in code point order",
+  "description": "An inventory is written whole, with explicit zeros. Missing keys read as type defaults. Keys render literally in code point order and may contain macro delimiters (Format 8.3, 9, 10.2).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann."
       }
@@ -12,33 +12,29 @@
     "scenarios": [
       {
         "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "a"
-          }
-        ],
         "variables": [
           {
             "id": "inv",
             "type": "int",
+            "description": "d",
             "per": "*",
             "min": 0,
-            "description": "default 0"
+            "initial": {
+              "torch": 2
+            }
           },
           {
             "id": "charges",
             "type": "int",
+            "description": "d",
             "per": "*",
-            "min": 2,
-            "max": 5,
-            "description": "default 0 raised to min: 2"
+            "min": 2
           },
           {
             "id": "marks",
             "type": "set",
-            "per": "*",
-            "description": "default []"
+            "description": "d",
+            "per": "*"
           }
         ]
       }
@@ -47,148 +43,177 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
+          "id": "you",
           "name": "Pat",
           "description": "Pat."
         }
-      ],
-      "players": [
-        "p"
       ]
     },
     "messages": [
       {
         "id": "1",
         "from": "player",
+        "char": "you",
         "content": [
           {
-            "speaker": "p",
             "text": "x"
           }
-        ]
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
       },
       {
         "id": "2",
         "parent": "1",
         "from": "model",
-        "char": "a",
+        "char": "ann",
         "content": [
           {
             "text": "y"
           }
         ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.inv.torch": 0,
-              "state.inv.rope_coil": 1,
-              "state.inv.lamp": -1,
-              "state.inv.bandage": 3,
-              "state.charges.wand": 9,
-              "state.charges.rod": 0,
-              "state.charges.orb": 2,
-              "state.marks.door": [
-                "x",
-                "x"
-              ],
-              "state.marks.wall": []
-            }
+        "set": {
+          "state.inv": {
+            "silver chalice": 1,
+            "Rope": 0,
+            "ann": 3
+          },
+          "state.marks": {
+            "door": [
+              "x"
+            ]
           }
-        ]
+        }
       },
       {
         "id": "3",
         "parent": "2",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "z"
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.inv.rope_coil": 0,
-              "state.charges.wand": 3
-            }
-          }
-        ]
+        "from": "system",
+        "set": {
+          "state.inv": {
+            "a'key": 1,
+            "x\"y": 2,
+            "a\\b": 3,
+            "c::}}": 4,
+            "h_i": 5
+          },
+          "state.marks": {}
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "state",
-      "name": "keys start absent",
-      "expect": {
-        "scene.present": [
-          "p",
-          "a"
-        ]
-      },
-      "absent": [
-        "state.inv.torch",
-        "state.inv.rope_coil",
-        "state.charges.wand",
-        "state.marks.door"
-      ]
-    },
-    {
-      "type": "state",
-      "name": "0 and -1, which clamps to 0, remove their keys; 0 and 2 clamp to charges' default 2; [] is a set's default",
-      "at": "2",
-      "expect": {
-        "state.inv.rope_coil": 1,
-        "state.inv.bandage": 3,
-        "state.charges.wand": 5,
-        "state.marks.door": [
-          "x"
-        ]
-      },
-      "absent": [
-        "state.inv.torch",
-        "state.inv.lamp",
-        "state.charges.rod",
-        "state.charges.orb",
-        "state.marks.wall"
-      ]
-    },
-    {
-      "type": "cel",
-      "at": "2",
-      "expr": "!('torch' in state.inv) && !has(state.inv.lamp) && state.inv.rope_coil == 1 && size(state.inv) == 2 && size(state.charges) == 1 && size(state.marks) == 1",
-      "expect": true
-    },
-    {
-      "type": "macro",
-      "name": "keys in code point order; keys that aren't characters render with underscores as spaces",
-      "at": "2",
-      "text": "{{state.inv}}",
-      "expect": "bandage: 3, rope coil: 1"
-    },
-    {
-      "type": "state",
-      "name": "a later change to the default removes a key",
-      "at": "3",
-      "expect": {
-        "state.inv.bandage": 3,
-        "state.charges.wand": 3
-      },
-      "absent": [
-        "state.inv.rope_coil"
-      ]
-    },
-    {
       "type": "check",
       "expect": {
         "codes": []
       }
+    },
+    {
+      "type": "state",
+      "at": "1",
+      "expect": {
+        "state.inv": {
+          "torch": 2
+        },
+        "state.charges": {}
+      }
+    },
+    {
+      "type": "state",
+      "name": "a new value replaces the whole map, and 0 is a value like any other",
+      "at": "2",
+      "expect": {
+        "state.inv": {
+          "silver chalice": 1,
+          "Rope": 0,
+          "ann": 3
+        },
+        "state.marks": {
+          "door": [
+            "x"
+          ]
+        }
+      }
+    },
+    {
+      "type": "condition",
+      "at": "2",
+      "expr": "!('torch' in state.inv) && 'Rope' in state.inv && state.inv['silver chalice'] == 1 && size(state.inv) == 3",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "keys the maps don't hold",
+      "at": "2",
+      "expr": "state.inv.torch == 0 && state.inv['torch'] == 0 && !('x' in state.marks.wall)",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the default of an int is 0 raised to min",
+      "at": "2",
+      "expr": "state.charges.wand == 2",
+      "expect": true
+    },
+    {
+      "type": "macro",
+      "at": "2",
+      "text": "{{state.inv}} | {{state.marks}} | {{state.charges}}",
+      "expect": "Rope: 0, ann: 3, silver chalice: 1 | door: x | "
+    },
+    {
+      "type": "macro",
+      "at": "2",
+      "text": "{{state.inv.ann}} {{state.inv.torch}}",
+      "expect": "3 0"
+    },
+    {
+      "type": "state",
+      "at": "3",
+      "expect": {
+        "state.marks": {}
+      }
+    },
+    {
+      "type": "macro",
+      "at": "3",
+      "text": "{{state.inv['a\\'key']}} {{state.inv[\"x\\\"y\"]}} {{state.inv['a\\\\b']}} {{state.inv['c::}}']}}",
+      "expect": "1 2 3 4"
+    },
+    {
+      "type": "condition",
+      "at": "3",
+      "expr": "state.inv['a\\'key'] == 1 && state.inv[\"x\\\"y\"] == 2 && state.inv['a\\\\b'] == 3 && state.inv['c::}}'] == 4",
+      "expect": true
+    },
+    {
+      "type": "macro",
+      "at": "3",
+      "text": "{{state.inv}}",
+      "expect": "a'key: 1, a\\b: 3, c::}}: 4, h_i: 5, x\"y: 2"
+    },
+    {
+      "type": "macro",
+      "name": "delimiters in a quoted key and comment do not split a choice",
+      "at": "3",
+      "text": "{{random::{{state.inv['c::}}']}}{{// ::}}::none}}",
+      "draws": [
+        0
+      ],
+      "expect": "4"
     }
   ]
 }

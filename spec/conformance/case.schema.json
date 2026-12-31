@@ -1,6 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Troupe conformance case",
+  "$defs": {
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
   "description": "The shape of a case file (conformance/README.md). Checked by bun run check.",
   "type": "object",
   "additionalProperties": false,
@@ -56,10 +65,12 @@
             "enum": [
               "state",
               "macro",
-              "cel",
+              "condition",
               "check",
               "parse",
-              "knows"
+              "knows",
+              "root",
+              "active"
             ]
           }
         },
@@ -142,16 +153,12 @@
                   "type": "string",
                   "minLength": 1
                 },
-                "char": {
-                  "type": "string",
-                  "minLength": 1
-                },
                 "owner": {
                   "type": "string",
                   "minLength": 1
                 },
-                "narrator": {
-                  "type": "boolean"
+                "draws": {
+                  "$ref": "#/$defs/options"
                 },
                 "part": {
                   "type": "object",
@@ -170,6 +177,14 @@
                       "minimum": 0
                     }
                   }
+                },
+                "for": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "notes": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "oneOf": [
@@ -183,14 +198,20 @@
                     "part"
                   ]
                 }
-              ]
+              ],
+              "not": {
+                "required": [
+                  "notes",
+                  "owner"
+                ]
+              }
             }
           },
           {
             "if": {
               "properties": {
                 "type": {
-                  "const": "cel"
+                  "const": "condition"
                 }
               },
               "required": [
@@ -205,7 +226,7 @@
               ],
               "properties": {
                 "type": {
-                  "const": "cel"
+                  "const": "condition"
                 },
                 "name": {
                   "type": "string"
@@ -245,11 +266,6 @@
                 "self": {
                   "type": "string",
                   "minLength": 1
-                },
-                "scanDepth": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 100
                 }
               }
             }
@@ -351,11 +367,39 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
+                    "package": {
+                      "enum": [
+                        "story",
+                        "session"
+                      ]
+                    },
+                    "failures": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "documents": {
+                      "type": "object",
+                      "propertyNames": {
+                        "enum": [
+                          "story.json",
+                          "session.jsonl"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
                     "codes": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "rewrite": {
+                      "const": true
                     }
                   },
                   "required": [
@@ -374,6 +418,10 @@
                 },
                 "base64": {
                   "type": "string"
+                },
+                "reader": {
+                  "type": "string",
+                  "pattern": "^1\\.(0|[1-9][0-9]*)$"
                 }
               },
               "oneOf": [
@@ -404,9 +452,7 @@
             "then": {
               "additionalProperties": false,
               "required": [
-                "expect",
-                "message",
-                "part"
+                "expect"
               ],
               "properties": {
                 "type": {
@@ -431,6 +477,187 @@
                 "part": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "character": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "field": {
+                  "enum": [
+                    "profile",
+                    "examples",
+                    "variables"
+                  ]
+                }
+              },
+              "if": {
+                "required": [
+                  "message"
+                ]
+              },
+              "then": {
+                "required": [
+                  "part"
+                ],
+                "properties": {
+                  "at": false,
+                  "character": false,
+                  "field": false
+                }
+              },
+              "else": {
+                "required": [
+                  "character"
+                ],
+                "properties": {
+                  "part": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "root"
+                }
+              }
+            },
+            "then": {
+              "additionalProperties": false,
+              "required": [
+                "expect",
+                "players"
+              ],
+              "properties": {
+                "type": {
+                  "const": "root"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "opening": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "draws": {
+                  "$ref": "#/$defs/options"
+                },
+                "players": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                },
+                "set": {
+                  "type": "object"
+                },
+                "expect": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "set": {
+                      "type": "object",
+                      "required": [
+                        "scene.location",
+                        "scene.present",
+                        "scene.players"
+                      ]
+                    },
+                    "content": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "writeError": {
+                      "const": true
+                    }
+                  },
+                  "if": {
+                    "required": [
+                      "writeError"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "set": false,
+                      "content": false
+                    }
+                  },
+                  "else": {
+                    "required": [
+                      "set"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "active"
+                }
+              }
+            },
+            "then": {
+              "additionalProperties": false,
+              "required": [
+                "expect"
+              ],
+              "properties": {
+                "type": {
+                  "const": "active"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "for": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "draws": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 100
+                  }
+                },
+                "retrieved": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
+                },
+                "expect": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true
                 }
               }
             }

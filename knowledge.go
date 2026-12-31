@@ -1,72 +1,109 @@
 package troupe
 
-import "slices"
+import (
+	"cmp"
+	"maps"
+	"slices"
+	"strings"
+)
 
-// narrator stands for the narrator among the characters who know something
-// (Format 7.4).
 const narrator = "narrator"
 
-// KnowsEntry reports whether the character with ID char, or the narrator
-// when char is "", knows e (Format 7.4). Everyone knows an entry without
-// knownBy. Otherwise only those listed know it, except that in narrator
-// mode the narrator knows every entry.
-//
-// Knowledge is independent of whether e applies (Point.Applicable) or
-// activates (Point.Active), even when e is disabled.
-func (pl *Play) KnowsEntry(char string, e *Entry) bool {
-	if e.KnownBy == nil {
+// KnowsEntry reports whether char, or the narrator when char is "", knows
+// e at this state, independent of applicability or activation. owner is the
+// entry's qualified owner, such as "characters/kai" or "session" (Format 7.4).
+func (s State) KnowsEntry(char, owner string, e *Entry) bool {
+	if char == "" || slices.Contains(e.KnownBy, char) {
 		return true
 	}
-	if char == "" {
-		return pl.Mode() == "narrator" || slices.Contains(e.KnownBy, narrator)
+	id, character := strings.CutPrefix(owner, "characters/")
+	if e.KnownBy == nil {
+		return !character || char == id
 	}
-	return slices.Contains(e.KnownBy, char)
+	if !e.KnownBy.everyone() {
+		return false
+	}
+	return s.scope.all.characters[char] != nil && (!character || char == id || !s.unrevealed(id))
 }
 
-// KnownBy returns who knows each part of message m (Format 7.4, 11.5): the IDs
-// of the characters who know it, and "narrator" when the narrator does, in
-// code point order. before is this play's state before m: its parent's, or
-// the initial state for a root.
-//
-// A part is known by its speaker, by the characters present after m's changes
-// and, unless m is a root, by those present before them: the witness rule. A
-// part's knownBy replaces the rule with exactly the listed characters. The
-// narrator knows a part unless its knownBy leaves the narrator out, and knows
-// every part in narrator mode. Nobody knows a hidden message's parts (Format
-// 11.4).
+func (a Audience) everyone() bool {
+	return len(a) == 1 && a[0] == "everyone"
+}
+
+// CharacterKnownBy returns the IDs that know a character's profile, examples
+// or variables, including "narrator", in code point order (Format 7.4).
+// An empty field means "profile".
+func (s State) CharacterKnownBy(id, field string) []string {
+	if field == "" || field == "profile" {
+		if !s.s.joined[id] {
+			return []string{narrator}
+		}
+		if !s.unrevealed(id) {
+			return s.scope.everyone()
+		}
+	}
+	out := []string{id, narrator}
+	slices.Sort(out)
+	return out
+}
+
+func (sc *scope) everyone() []string {
+	out := append(slices.Collect(maps.Keys(sc.all.characters)), narrator)
+	slices.Sort(out)
+	return out
+}
+
+// KnownBy returns the IDs that know each part of m, including "narrator",
+// in code point order. A hidden message has no audience. Otherwise the
+// speaker and narrator always know the part, and knownBy replaces only
+// witnesses, who default to those present after m (Format 11.4, 11.5).
 func (pl *Play) KnownBy(before State, m *Message) [][]string {
-	return pl.knownBy(m, before.s.present, pl.Apply(before, m).s.present)
-}
-
-// knownBy returns who knows each part of m, given the characters present
-// before and after it.
-func (pl *Play) knownBy(m *Message, before, after []string) [][]string {
+	after := m.sceneList("scene.present", before.s.present)
 	out := make([][]string, len(m.Content))
-	if m.Hidden {
-		for i := range out {
+	for i, p := range m.Content {
+		if flag(m.Hidden) {
 			out[i] = []string{}
+			continue
 		}
-		return out
-	}
-	for i, part := range m.Content {
+		a := p.witnesses(after)
 		var ids []string
-		if part.KnownBy != nil {
-			ids = slices.Clone(part.KnownBy)
+		if a.everyone() {
+			ids = slices.Collect(maps.Keys(pl.scope.all.characters))
 		} else {
-			ids = append(ids, after...)
-			if m.Parent != "" {
-				ids = append(ids, before...)
-			}
-			if part.Speaker != "" {
-				ids = append(ids, part.Speaker)
-			}
-			ids = append(ids, narrator)
+			ids = slices.Clone([]string(a))
 		}
-		if pl.scope.scenario.Mode == "narrator" {
-			ids = append(ids, narrator)
+		ids = append(ids, narrator)
+		if id := p.speaker(m); id != "" {
+			ids = append(ids, id)
 		}
 		slices.Sort(ids)
 		out[i] = slices.Compact(ids)
 	}
 	return out
+}
+
+func (p *Part) witnesses(after []string) Audience {
+	if p.KnownBy != nil {
+		return p.KnownBy
+	}
+	return after
+}
+
+func (p *Part) speaker(m *Message) string {
+	id := cmp.Or(p.Speaker, m.Char)
+	if id == narrator {
+		return ""
+	}
+	return id
+}
+
+func (pl *Play) knowsPart(char string, m *Message, part *Part, after []string) bool {
+	if flag(m.Hidden) {
+		return false
+	}
+	if char == "" || char == part.speaker(m) {
+		return true
+	}
+	a := part.witnesses(after)
+	return slices.Contains(a, char) || a.everyone() && pl.scope.all.characters[char] != nil
 }

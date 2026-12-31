@@ -13,12 +13,12 @@ import (
 const maxSafeInteger = 1<<53 - 1
 
 // lenient decodes into the typed model whatever read without UNREADABLE.
-// Unknown members are ignored, since the schema pass reports them.
+// A value of the wrong type reads as absent for the remaining checks.
 var lenient json.Options
 
 func init() {
-	// Set here, since decodeValue refers to it.
-	lenient = json.WithUnmarshalers(json.UnmarshalFromFunc(decodeValue))
+	// Set here, since decodeField refers to it.
+	lenient = json.WithUnmarshalers(json.UnmarshalFromFunc(decodeField))
 }
 
 // decode decodes a document's bytes into v, a pointer to the typed model.
@@ -28,10 +28,10 @@ func decode(data []byte, v any) {
 	}
 }
 
-// decodeValue decodes the next value into v, leaving v unset when the value
+// decodeField decodes the next value into v, leaving v unset when the value
 // has the wrong type, so it reads as absent. It returns errors.ErrUnsupported
 // for the default decoding where that is lenient already.
-func decodeValue(dec *jsontext.Decoder, v any) error {
+func decodeField(dec *jsontext.Decoder, v any) error {
 	if dec.PeekKind() == 'n' {
 		return dec.SkipValue() // null is never a value of a field (Format 2.2)
 	}
@@ -40,7 +40,7 @@ func decodeValue(dec *jsontext.Decoder, v any) error {
 		return errors.ErrUnsupported
 	case *string:
 		return expect(dec, '"')
-	case *bool:
+	case *bool, **bool:
 		if k := dec.PeekKind(); k != 't' && k != 'f' {
 			return dec.SkipValue()
 		}
@@ -68,14 +68,18 @@ func decodeValue(dec *jsontext.Decoder, v any) error {
 		*v = n
 		return err
 	case **[]string:
-		var list []string
-		ok, err := decodeList(dec, reflect.ValueOf(&list).Elem())
-		if ok {
-			*v = &list
+		return expect(dec, '[')
+	case **float64:
+		return expect(dec, '0')
+	case *Audience:
+		if dec.PeekKind() == '"' {
+			tok, err := dec.ReadToken()
+			if err == nil && tok.String() == "everyone" {
+				*v = Audience{"everyone"}
+			}
+			return err
 		}
-		return err
-	case *Keys:
-		return decodeKeys(dec, v)
+		return json.UnmarshalDecode(dec, (*[]string)(v), lenient)
 	case *Part:
 		return decodePart(dec, v)
 	}
@@ -84,8 +88,9 @@ func decodeValue(dec *jsontext.Decoder, v any) error {
 	case reflect.Struct:
 		return expect(dec, '{')
 	case reflect.Slice:
-		_, err := decodeList(dec, rv)
-		return err
+		// Leave malformed items at their zero value so the checks still
+		// see every sibling at its original index (Format 15.3).
+		return expect(dec, '[')
 	case reflect.Map:
 		return decodeMap(dec, rv)
 	}
@@ -124,40 +129,6 @@ func toInt(n *int64) (int, bool) {
 	return int(*n), true
 }
 
-// decodeList decodes the next value into the slice list, only when it is an
-// array whose items all have the right type, so every item keeps its index.
-func decodeList(dec *jsontext.Decoder, list reflect.Value) (bool, error) {
-	if dec.PeekKind() != '[' {
-		return false, dec.SkipValue()
-	}
-	if _, err := dec.ReadToken(); err != nil {
-		return false, err
-	}
-	t := list.Type()
-	out, ok := reflect.New(t).Elem(), true
-	out.Set(reflect.MakeSlice(t, 0, 0))
-	for dec.PeekKind() != ']' {
-		if ok = ok && fits(t.Elem(), dec.PeekKind()); !ok {
-			if err := dec.SkipValue(); err != nil {
-				return false, err
-			}
-			continue
-		}
-		n := out.Len()
-		out.Grow(1)
-		out.SetLen(n + 1)
-		out.Index(n).SetZero()
-		if err := json.UnmarshalDecode(dec, out.Index(n).Addr().Interface(), lenient); err != nil {
-			return false, err
-		}
-	}
-	if _, err := dec.ReadToken(); err != nil || !ok {
-		return false, err
-	}
-	list.Set(out)
-	return true, nil
-}
-
 // decodeMap decodes the next value into m, leaving out members of the wrong
 // type.
 func decodeMap(dec *jsontext.Decoder, m reflect.Value) error {
@@ -174,7 +145,7 @@ func decodeMap(dec *jsontext.Decoder, m reflect.Value) error {
 			return err
 		}
 		name := tok.String()
-		if !fits(m.Type().Elem(), dec.PeekKind()) {
+		if k := dec.PeekKind(); k == 'n' || m.Type().Elem().Kind() == reflect.String && k != '"' {
 			if err := dec.SkipValue(); err != nil {
 				return err
 			}
@@ -193,41 +164,6 @@ func decodeMap(dec *jsontext.Decoder, m reflect.Value) error {
 	return nil
 }
 
-var rawType = reflect.TypeFor[jsontext.Value]()
-
-// fits reports whether kind is the JSON type that values of t take, for the
-// types of list items and map members.
-func fits(t reflect.Type, kind jsontext.Kind) bool {
-	switch {
-	case t == rawType:
-		return kind != 'n'
-	case t.Kind() == reflect.String:
-		return kind == '"'
-	case t.Kind() == reflect.Slice:
-		return kind == '['
-	default: // a struct
-		return kind == '{'
-	}
-}
-
-// decodeKeys decodes `per` (Format 8.3): "cast", "*" or a list of keys.
-func decodeKeys(dec *jsontext.Decoder, k *Keys) error {
-	switch dec.PeekKind() {
-	case '"':
-		tok, err := dec.ReadToken()
-		if err != nil {
-			return err
-		}
-		k.Cast = tok.String() == "cast"
-		k.Any = tok.String() == "*"
-		return nil
-	case '[':
-		_, err := decodeList(dec, reflect.ValueOf(&k.List).Elem())
-		return err
-	}
-	return dec.SkipValue()
-}
-
 // partFields decodes a Part's fields without decodePart.
 type partFields Part
 
@@ -240,9 +176,10 @@ func decodePart(dec *jsontext.Decoder, p *Part) error {
 	if err := json.UnmarshalDecode(dec, (*partFields)(p), lenient); err != nil {
 		return err
 	}
-	if p.Type == "image" {
+	switch p.Type {
+	case "image", "audio", "video":
 		p.Text = ""
-	} else {
+	default:
 		p.Src, p.Alt = "", ""
 	}
 	return nil

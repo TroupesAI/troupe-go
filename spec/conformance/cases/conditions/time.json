@@ -1,0 +1,281 @@
+{
+  "description": "A turn's clock in conditions (Format 2.5, 10.1, 11.1, 11.4). Local time follows the latest player message with content. Elapsed seconds run from the last content before a turn to the first player content in it.",
+  "note": "17 October 2026 is a Saturday. At −05:00, 23:41:33.100 is 04:41:33.100Z on Sunday, 2.2 seconds after message 2. The gap from 9 to 10 is 0.9999999999 seconds.",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s"
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        },
+        {
+          "id": "quin",
+          "name": "Quin",
+          "description": "Quin."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "x"
+          }
+        ],
+        "at": "2026-10-17T23:40:00+02:00",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann",
+            "quin"
+          ],
+          "scene.players": [
+            "you",
+            "quin"
+          ]
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "y"
+          }
+        ],
+        "at": "2026-10-18T04:41:30.900Z"
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "system",
+        "at": "2026-10-18T04:41:32Z",
+        "set": {
+          "scene.location": ""
+        }
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "z"
+          }
+        ],
+        "at": "2026-10-17T23:41:33.100-05:00"
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "player",
+        "char": "quin",
+        "content": [
+          {
+            "text": "w"
+          }
+        ],
+        "at": "2026-10-18T06:10:00+01:00",
+        "hidden": true
+      },
+      {
+        "id": "edit",
+        "parent": "5",
+        "from": "player",
+        "char": "you",
+        "set": {
+          "scene.present": [
+            "you",
+            "ann"
+          ]
+        }
+      },
+      {
+        "id": "6",
+        "parent": "edit",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "v"
+          }
+        ]
+      },
+      {
+        "id": "7",
+        "parent": "6",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "u"
+          }
+        ],
+        "at": "2026-10-18T08:00:00Z"
+      },
+      {
+        "id": "8",
+        "parent": "7",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "t"
+          }
+        ]
+      },
+      {
+        "id": "4b",
+        "parent": "3",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "s"
+          }
+        ],
+        "at": "2026-10-18T04:41:00Z"
+      },
+      {
+        "id": "9",
+        "parent": "8",
+        "from": "model",
+        "char": "ann",
+        "at": "2026-10-17T23:59:59.0000000001-05:00",
+        "content": [
+          {
+            "text": "Still Saturday?"
+          }
+        ]
+      },
+      {
+        "id": "10",
+        "parent": "9",
+        "from": "player",
+        "char": "you",
+        "at": "2026-10-18T00:00:00-05:00",
+        "content": [
+          {
+            "text": "Sunday now."
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "condition",
+      "name": "local time at the root",
+      "at": "1",
+      "expr": "hour == 23 && weekday == 6",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "no message came before",
+      "at": "1",
+      "expr": "elapsed == elapsed",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "the reply's timestamp does not change the local time",
+      "at": "2",
+      "expr": "hour == 23 && weekday == 6",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "still Saturday at −05:00, ignoring the edit at 3",
+      "at": "4",
+      "expr": "hour == 23 && weekday == 6 && elapsed == 2",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "hidden player content changes the local time within the turn",
+      "at": "5",
+      "expr": "hour == 6 && weekday == 7 && elapsed == 2",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "an undated player edit leaves the clock and addressee alone",
+      "at": "edit",
+      "expr": "player == 'quin' && hour == 6 && weekday == 7 && elapsed == 2",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "7",
+      "expr": "hour == 8 && weekday == 7",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the preceding reply has no timestamp",
+      "at": "7",
+      "expr": "elapsed == elapsed",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "the latest player message has no timestamp",
+      "at": "8",
+      "expr": "hour == hour || weekday == weekday",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "4b",
+      "expr": "hour == 4 && weekday == 7",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the clock went back 30.9 seconds",
+      "at": "4b",
+      "expr": "elapsed == elapsed",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "midnight across a subsecond gap",
+      "at": "10",
+      "expr": "hour == 0 && weekday == 7 && elapsed == 0",
+      "expect": true
+    },
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    }
+  ]
+}

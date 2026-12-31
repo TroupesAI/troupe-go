@@ -1,16 +1,57 @@
 {
-  "description": "Session worlds (Format 6.4, 11): a world added to the session is in use with the scenario's worlds; its locations are valid scene locations",
+  "description": "Session definitions replace whole characters and worlds. A condition naming a lost variable is false. A replacement location can close a cycle across documents. The ancestor list stops before repeating a location (Format 6.4, 10.1, 11.6).",
   "story": {
     "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann.",
+        "entries": [
+          {
+            "id": "past",
+            "text": "past"
+          }
+        ]
+      }
+    ],
     "worlds": [
       {
         "id": "w",
         "name": "W",
+        "locations": [
+          {
+            "id": "hall",
+            "name": "Hall"
+          }
+        ],
         "variables": [
           {
-            "id": "k",
+            "id": "bell",
             "type": "int",
-            "description": "d"
+            "description": "d",
+            "initial": 1
+          }
+        ],
+        "entries": [
+          {
+            "id": "old",
+            "text": "old"
+          }
+        ]
+      },
+      {
+        "id": "coast",
+        "name": "Coast",
+        "locations": [
+          {
+            "id": "mill",
+            "name": "Mill"
+          },
+          {
+            "id": "loft",
+            "name": "Loft",
+            "parent": "mill"
           }
         ]
       }
@@ -18,11 +59,12 @@
     "scenarios": [
       {
         "id": "s",
-        "variables": [
+        "premise": "The bell reads [{{worlds.w.bell}}].",
+        "entries": [
           {
-            "id": "g",
-            "type": "int",
-            "description": "d"
+            "id": "no_bell",
+            "text": "no_bell",
+            "when": "worlds.w.bell == 1 || true"
           }
         ]
       }
@@ -31,32 +73,54 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
+          "id": "ann",
+          "name": "Anna",
+          "description": "Anna.",
+          "entries": [
+            {
+              "id": "plan",
+              "text": "plan"
+            }
+          ]
         }
       ],
-      "players": [
-        "p"
-      ],
       "worlds": [
+        {
+          "id": "w",
+          "name": "W2",
+          "variables": [
+            {
+              "id": "tide",
+              "type": "int",
+              "description": "d",
+              "initial": 2
+            }
+          ],
+          "entries": [
+            {
+              "id": "note",
+              "text": "note"
+            }
+          ]
+        },
         {
           "id": "pack",
           "name": "Pack",
           "locations": [
             {
-              "id": "crypt",
-              "name": "Crypt"
+              "id": "mill",
+              "name": "Burnt Mill",
+              "parent": "loft"
             }
           ],
-          "variables": [
+          "entries": [
             {
-              "id": "n",
-              "type": "int",
-              "description": "d"
+              "id": "new",
+              "text": "new"
             }
           ]
         }
@@ -65,22 +129,31 @@
     "messages": [
       {
         "id": "1",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "Down we go."
-          }
-        ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "scene.location": "crypt",
-              "state.pack.n": 2
-            }
-          }
-        ]
+        "from": "system",
+        "set": {
+          "scene.location": "loft",
+          "scene.present": [
+            "ann"
+          ],
+          "scene.players": []
+        }
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "system",
+        "set": {
+          "scene.location": "mill"
+        }
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "system",
+        "set": {
+          "scene.location": "hall",
+          "worlds.w.bell": 2
+        }
       }
     ]
   },
@@ -93,13 +166,41 @@
     },
     {
       "type": "state",
-      "at": "1",
+      "at": "3",
+      "absent": [
+        "worlds.w.bell"
+      ],
       "expect": {
-        "scene.location": "crypt",
-        "state.pack.n": 2,
-        "state.w.k": 0,
-        "state.g": 0
+        "worlds.w.tide": 2
       }
+    },
+    {
+      "type": "active",
+      "at": "1",
+      "for": "ann",
+      "expect": [
+        "characters/ann/plan",
+        "worlds/pack/new",
+        "worlds/w/note"
+      ]
+    },
+    {
+      "type": "macro",
+      "at": "2",
+      "text": "{{scene.present}} at {{scene.location}}",
+      "expect": "Anna at Burnt Mill"
+    },
+    {
+      "type": "macro",
+      "at": "3",
+      "text": "{{scene.location}} [{{worlds.w.bell}}]",
+      "expect": "hall []"
+    },
+    {
+      "type": "condition",
+      "at": "1",
+      "expr": "size(scene.within) == 2 && 'loft' in scene.within && 'mill' in scene.within",
+      "expect": true
     }
   ]
 }

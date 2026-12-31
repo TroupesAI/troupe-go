@@ -1,92 +1,21 @@
 {
-  "description": "Reference checks on a session (Format 11, 15.3): openings on roots, the message forest, players, recorded values and activations",
-  "story": {
-    "kind": "story",
-    "characters": [
-      {
-        "id": "a",
-        "name": "Ann",
-        "description": "Ann.",
-        "entries": [
-          {
-            "id": "e",
-            "text": "x"
-          }
-        ]
-      },
-      {
-        "id": "b",
-        "name": "Bea",
-        "description": "Bea."
-      }
-    ],
-    "scenarios": [
-      {
-        "id": "s",
-        "cast": [
-          {},
-          {
-            "character": "a"
-          },
-          {
-            "character": "b"
-          }
-        ],
-        "variables": [
-          {
-            "id": "hp",
-            "type": "int",
-            "min": 0,
-            "max": 10,
-            "description": "d"
-          }
-        ]
-      }
-    ]
-  },
+  "description": "Head and parent references must resolve within a session. A message cannot point forward and header locations cannot form a cycle (Format 11, 11.1, 15.3).",
   "session": {
     "header": {
       "kind": "session",
+      "id": "play",
       "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        },
-        {
-          "id": "q",
-          "name": "Quinn",
-          "description": "Quinn."
-        }
-      ],
-      "players": [
-        "p",
-        "ghost",
-        "b"
-      ],
       "head": "zz"
     },
     "messages": [
       {
         "id": "1",
         "from": "system",
-        "content": [
-          {
-            "speaker": "p",
-            "text": "x"
-          }
-        ],
-        "opening": "missing",
-        "changes": [
-          {
-            "by": "opening",
-            "set": {
-              "state.hp": 2.5,
-              "state.mp": 3
-            }
-          }
-        ]
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": []
+        }
       },
       {
         "id": "2",
@@ -94,62 +23,27 @@
         "from": "player",
         "content": [
           {
-            "text": "orphan"
+            "text": "Orphan."
           }
         ]
       },
       {
         "id": "3",
-        "parent": "1",
-        "from": "model",
-        "char": "a",
-        "activated": [
-          "a/e",
-          "a/nope",
-          "session/later"
-        ],
+        "parent": "4",
+        "from": "system",
         "content": [
           {
-            "speaker": "ghost",
-            "text": "x"
-          }
-        ],
-        "changes": [
-          {
-            "by": "model",
-            "set": {
-              "state.hp": "lots",
-              "scene.present": [
-                "a",
-                "zed"
-              ]
-            }
+            "text": "Too early."
           }
         ]
       },
       {
         "id": "4",
-        "parent": "3",
+        "parent": "1",
         "from": "player",
         "content": [
           {
-            "text": "y"
-          }
-        ],
-        "entries": [
-          {
-            "id": "later",
-            "text": "added here"
-          }
-        ]
-      },
-      {
-        "id": "r2",
-        "from": "player",
-        "content": [
-          {
-            "speaker": "q",
-            "text": "A second root is fine."
+            "text": "Hello."
           }
         ]
       }
@@ -160,59 +54,32 @@
       "type": "check",
       "expect": {
         "codes": [
-          "INVALID_PLAYER",
-          "INVALID_VALUE",
-          "UNKNOWN_CHARACTER",
-          "UNKNOWN_ENTRY",
-          "UNKNOWN_MESSAGE",
-          "UNKNOWN_OPENING",
-          "UNKNOWN_STATE_KEY"
+          "UNKNOWN_REFERENCE"
         ],
         "includes": [
           {
-            "code": "UNKNOWN_OPENING",
-            "at": "message:1/opening"
-          },
-          {
-            "code": "INVALID_PLAYER",
-            "at": "header/players/1"
-          },
-          {
-            "code": "UNKNOWN_MESSAGE",
-            "at": "message:2/parent"
-          },
-          {
-            "code": "UNKNOWN_MESSAGE",
+            "code": "UNKNOWN_REFERENCE",
             "at": "header/head"
           },
           {
-            "code": "INVALID_VALUE",
-            "at": "message:1/changes/0/set/state.hp"
+            "code": "UNKNOWN_REFERENCE",
+            "at": "message:2/parent"
           },
           {
-            "code": "UNKNOWN_STATE_KEY",
-            "at": "message:1/changes/0/set/state.mp"
-          },
-          {
-            "code": "INVALID_VALUE",
-            "at": "message:3/changes/0/set/state.hp"
-          },
-          {
-            "code": "UNKNOWN_CHARACTER",
-            "at": "message:3/changes/0/set/scene.present/1"
-          },
-          {
-            "code": "UNKNOWN_CHARACTER",
-            "at": "message:3/content/0/speaker"
-          },
-          {
-            "code": "UNKNOWN_ENTRY",
-            "at": "message:3/activated/1"
-          },
-          {
-            "code": "UNKNOWN_ENTRY",
-            "at": "message:3/activated/2"
+            "code": "UNKNOWN_REFERENCE",
+            "at": "message:3/parent"
           }
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "kind": "session",
+      "name": "a cycle in the header",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\",\"worlds\":[{\"id\":\"w\",\"name\":\"Town\",\"locations\":[{\"id\":\"a\",\"name\":\"A\",\"parent\":\"b\"},{\"id\":\"b\",\"name\":\"B\",\"parent\":\"a\"}]}]}",
+      "expect": {
+        "codes": [
+          "UNKNOWN_REFERENCE"
         ]
       }
     }

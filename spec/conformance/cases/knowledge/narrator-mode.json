@@ -1,46 +1,65 @@
 {
-  "description": "In narrator mode the narrator writes every character's lines and knows everything (Format 6.2, 7.2, 7.4, 11.4, 11.5): it knows a part whose knownBy leaves it out, so hit() scans that part for it, but nobody knows a hidden message's parts",
+  "description": "A narrator writing the whole scene knows a private aside. Hidden parts stay hidden even from that narrator (Format 6.2, 7.2, 7.4, 11.4).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
         "description": "Ann."
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea."
       }
     ],
     "scenarios": [
       {
         "id": "s",
-        "mode": "narrator"
+        "mode": "narrator",
+        "entries": [
+          {
+            "id": "aside",
+            "text": "aside",
+            "knownBy": [
+              "ann"
+            ],
+            "keywords": [
+              "whisper"
+            ]
+          }
+        ]
       }
     ]
   },
   "session": {
     "header": {
       "kind": "session",
-      "scenario": "s",
-      "characters": [
-        {
-          "id": "p",
-          "name": "Pat",
-          "description": "Pat."
-        }
-      ],
-      "players": [
-        "p"
-      ]
+      "id": "x1",
+      "scenario": "s"
     },
     "messages": [
       {
         "id": "1",
-        "from": "player",
+        "from": "model",
         "content": [
           {
-            "speaker": "p",
-            "text": "Hello."
+            "text": "A whisper.",
+            "speaker": "ann",
+            "knownBy": [
+              "ann"
+            ]
           }
-        ]
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann",
+            "bea"
+          ],
+          "scene.players": []
+        }
       },
       {
         "id": "2",
@@ -48,28 +67,10 @@
         "from": "model",
         "content": [
           {
-            "speaker": "a",
-            "knownBy": [
-              "a"
-            ],
-            "text": "Psst, the vault."
-          },
-          {
-            "text": "The lamp flickers."
+            "text": "Silence."
           }
-        ]
-      },
-      {
-        "id": "3",
-        "parent": "2",
-        "from": "player",
-        "hidden": true,
-        "content": [
-          {
-            "speaker": "p",
-            "text": "I pocket the key."
-          }
-        ]
+        ],
+        "hidden": true
       }
     ]
   },
@@ -82,34 +83,31 @@
     },
     {
       "type": "knows",
-      "name": "the narrator knows a part whose knownBy leaves it out",
-      "message": "2",
+      "message": "1",
       "part": 0,
       "expect": [
-        "a",
+        "ann",
         "narrator"
       ]
     },
     {
-      "type": "cel",
-      "name": "the narrator scans a part only Ann knows",
-      "at": "2",
-      "expr": "hit('vault')",
-      "expect": true
-    },
-    {
-      "type": "cel",
-      "name": "but not a hidden message's",
-      "at": "3",
-      "expr": "hit('pocket')",
-      "expect": false
-    },
-    {
       "type": "knows",
-      "name": "nobody knows a hidden message's part",
-      "message": "3",
+      "message": "2",
       "part": 0,
       "expect": []
+    },
+    {
+      "type": "active",
+      "at": "2",
+      "expect": [
+        "scenarios/s/aside"
+      ]
+    },
+    {
+      "type": "condition",
+      "at": "2",
+      "expr": "hit('Silence')",
+      "expect": false
     }
   ]
 }

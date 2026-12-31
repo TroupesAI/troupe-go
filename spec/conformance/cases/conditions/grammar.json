@@ -1,0 +1,342 @@
+{
+  "description": "Condition syntax, precedence, types and nesting (Format 10.2, 14).",
+  "story": {
+    "kind": "story",
+    "scenarios": [
+      {
+        "id": "s"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "condition",
+      "name": "&& binds more tightly than ||",
+      "expr": "true || false && false",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "!(true && false) && !!true && (1 < 2) == !false",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "round == 0 && round != 1 && round <= 0 && round > -1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the remainder has the sign of the dividend",
+      "expr": "round % 5 == 0 && (round % 5) == 0 && -7 % 3 == -1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "(round % 5) in ([0, 1]) && (round == 1) in [false]",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "!(1 in []) && 's' in ['x', 's'] && !('S' in ['s'])",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "ordinary string comparisons preserve spelling",
+      "expr": "'ＫＡＩ' != 'kai' && 'café' != 'café'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "'it\\'s' == \"it's\" && '\\\\' == \"\\\\\" && '\\\"' == '\"'",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "space, tabs and line breaks between tokens",
+      "expr": "round\r\n==\t0 &&\u2028size( scene . present ) == 0",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "expr": "-9007199254740991 < 9007199254740991",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "32 levels combining ! and grouping, excluding call parentheses",
+      "expr": "!!!!!!!!!!!!!!!!((((((((((((((((hit('x')))))))))))))))))",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "33 levels in total",
+      "expr": "!!!!!!!!!!!!!!!!(((((((((((((((((true)))))))))))))))))",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "(((((((((((((((((((((((((((((((((true)))))))))))))))))))))))))))))))))",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "the expression must consume every token",
+      "expr": "true false",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "(true",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "1 < 2 < 3",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "1 + 1 == 2",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "1 / 1 == 1",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "true ? true : false",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "round % 0 == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "round % -1 == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "round % round == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "1.5 > 1",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "9007199254740992 > 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "-9007199254740992 < 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "null == null",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'a\\n' == 'a'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'a\nb' == 'a'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'a\u2029b' == 'a'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "round == '0'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "true == 1",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'a' < 'b'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "true % 1 == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "!1 == false",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "true || 1",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "1 in [1, 'a']",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "round in ['0']",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "1 in [round]",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'x' in 'xyz'",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "scene.present == []",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "scene.present in []",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'x' in {'x': 1}",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "size(round) == 0",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "size('abc') == 3",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "size takes a name",
+      "expr": "size([1]) == 1",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "name": "hit takes a string literal",
+      "expr": "hit(player)",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "has(scene.location)",
+      "expect": {
+        "checkError": true
+      }
+    },
+    {
+      "type": "condition",
+      "expr": "'x'.contains('x')",
+      "expect": {
+        "checkError": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,479 @@
+{
+  "description": "Consecutive players share a round until a model replies. Hidden content counts. Each round shares draws, even on retries (Format 7.2, 9, 11.1, 11.3, 11.4).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "openings": [
+          {
+            "id": "o",
+            "content": [
+              {
+                "text": "Begin."
+              }
+            ]
+          }
+        ],
+        "entries": [
+          {
+            "id": "sign",
+            "chance": 0.5,
+            "text": "A bell rings."
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x1",
+      "scenario": "s",
+      "characters": [
+        {
+          "id": "you",
+          "name": "Pat",
+          "description": "Pat."
+        },
+        {
+          "id": "quin",
+          "name": "Quin",
+          "description": "Quin."
+        }
+      ]
+    },
+    "messages": [
+      {
+        "id": "1",
+        "from": "system",
+        "content": [
+          {
+            "text": "Begin."
+          }
+        ],
+        "opening": "o",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann",
+            "quin"
+          ],
+          "scene.players": [
+            "you",
+            "quin"
+          ]
+        },
+        "entries": [
+          {
+            "id": "sign",
+            "knownBy": [
+              "ann"
+            ],
+            "when": "player == 'you'",
+            "chance": 0.5,
+            "text": "A light flickers."
+          }
+        ]
+      },
+      {
+        "id": "2",
+        "parent": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Hi."
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "parent": "2",
+        "from": "player",
+        "char": "quin",
+        "content": [
+          {
+            "text": "Hello."
+          }
+        ]
+      },
+      {
+        "id": "4",
+        "parent": "3",
+        "from": "model",
+        "set": {
+          "scene.location": ""
+        }
+      },
+      {
+        "id": "5",
+        "parent": "4",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Anyone?"
+          }
+        ]
+      },
+      {
+        "id": "6",
+        "parent": "5",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Yes."
+          }
+        ]
+      },
+      {
+        "id": "7",
+        "parent": "6",
+        "from": "player",
+        "set": {
+          "scene.location": ""
+        },
+        "entries": [
+          {
+            "id": "sign",
+            "knownBy": "everyone",
+            "chance": 50,
+            "text": "A shadow moves."
+          }
+        ]
+      },
+      {
+        "id": "8",
+        "parent": "7",
+        "from": "player",
+        "char": "quin",
+        "content": [
+          {
+            "text": "I hesitate."
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "9",
+        "parent": "8",
+        "from": "system",
+        "content": [
+          {
+            "text": "Quin rolls a 4."
+          }
+        ]
+      },
+      {
+        "id": "10",
+        "parent": "9",
+        "from": "player",
+        "char": "quin",
+        "content": [
+          {
+            "text": "Nothing."
+          }
+        ]
+      },
+      {
+        "id": "11",
+        "parent": "10",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Ann keeps count."
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "12",
+        "parent": "11",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Well?"
+          }
+        ]
+      },
+      {
+        "id": "r",
+        "from": "model",
+        "char": "ann",
+        "content": [
+          {
+            "text": "Welcome."
+          }
+        ],
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2b",
+        "parent": "1",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Is anyone here?"
+          }
+        ]
+      },
+      {
+        "id": "6b",
+        "parent": "5",
+        "from": "player",
+        "char": "quin",
+        "content": [
+          {
+            "text": "Wait!"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "condition",
+      "name": "an opening starts none",
+      "at": "1",
+      "expr": "round == 0",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "2",
+      "expr": "round == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "another player in the same turn",
+      "at": "3",
+      "expr": "round == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a model message that only sets state doesn't end the turn",
+      "at": "5",
+      "expr": "round == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a reply is in its turn's round",
+      "at": "6",
+      "expr": "round == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a player message without content starts none",
+      "at": "7",
+      "expr": "round == 1",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a hidden one does",
+      "at": "8",
+      "expr": "round == 2",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a dice roll doesn't end the turn",
+      "at": "10",
+      "expr": "round == 2",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a hidden reply does",
+      "at": "12",
+      "expr": "round == 3",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a first message from a model",
+      "at": "r",
+      "expr": "round == 0",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "6b",
+      "expr": "round == 1",
+      "name": "the reply was on another branch",
+      "expect": true
+    },
+    {
+      "type": "active",
+      "name": "independent draws for entries with the same ID in round zero",
+      "at": "1",
+      "for": "ann",
+      "draws": {
+        "session/sign": 0.5,
+        "scenarios/s/sign": 0.49
+      },
+      "expect": [
+        "scenarios/s/sign"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "the first player starts a fresh round",
+      "at": "2",
+      "for": "ann",
+      "draws": {
+        "session/sign": 0.49,
+        "scenarios/s/sign": 0.5
+      },
+      "expect": [
+        "session/sign"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "a successful draw still respects knowledge",
+      "at": "2",
+      "for": "quin",
+      "draws": {},
+      "expect": []
+    },
+    {
+      "type": "active",
+      "name": "the addressee changed and the condition no longer holds",
+      "at": "3",
+      "for": "ann",
+      "draws": {},
+      "expect": []
+    },
+    {
+      "type": "active",
+      "name": "the condition holds again in the same round",
+      "at": "5",
+      "for": "ann",
+      "draws": {},
+      "expect": [
+        "session/sign"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "replacing the first player message starts a different round one",
+      "at": "2b",
+      "for": "ann",
+      "draws": {
+        "session/sign": 0.5,
+        "scenarios/s/sign": 0.49
+      },
+      "expect": [
+        "scenarios/s/sign"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "returning to the first branch keeps its draws",
+      "at": "6",
+      "for": "ann",
+      "draws": {},
+      "expect": [
+        "session/sign"
+      ]
+    },
+    {
+      "type": "active",
+      "name": "replacing an entry starts a new draw for it",
+      "at": "7",
+      "for": "ann",
+      "draws": {
+        "session/sign": 50
+      },
+      "expect": []
+    },
+    {
+      "type": "active",
+      "name": "hidden player content starts a fresh round",
+      "at": "8",
+      "for": "ann",
+      "draws": {
+        "session/sign": 49,
+        "scenarios/s/sign": 0.5
+      },
+      "expect": [
+        "session/sign"
+      ]
+    },
+    {
+      "type": "macro",
+      "name": "each occurrence has its own choice",
+      "at": "2",
+      "for": "ann",
+      "text": "{{random::{{char}} sees {{player}}::fog}} / {{random::{{char}} sees {{player}}::fog}}",
+      "draws": [
+        0,
+        1
+      ],
+      "expect": "Ann sees Pat / fog"
+    },
+    {
+      "type": "macro",
+      "name": "the same indices resolve for another recipient",
+      "at": "3",
+      "for": "you",
+      "text": "{{random::{{char}} sees {{player}}::fog}} / {{random::{{char}} sees {{player}}::fog}}",
+      "draws": [],
+      "expect": "Pat sees Quin / fog"
+    },
+    {
+      "type": "macro",
+      "name": "a sibling reply shares the choices",
+      "at": "6b",
+      "for": "ann",
+      "text": "{{random::{{char}} sees {{player}}::fog}} / {{random::{{char}} sees {{player}}::fog}}",
+      "draws": [],
+      "expect": "Ann sees Quin / fog"
+    },
+    {
+      "type": "macro",
+      "name": "a new round makes fresh choices",
+      "at": "8",
+      "for": "ann",
+      "text": "{{random::{{char}} sees {{player}}::fog}} / {{random::{{char}} sees {{player}}::fog}}",
+      "draws": [
+        1,
+        0
+      ],
+      "expect": "fog / Ann sees Quin"
+    }
+  ]
+}

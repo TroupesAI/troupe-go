@@ -1,120 +1,82 @@
 {
-  "description": "State macros (Format 9): labels, used as written; integers; booleans; lists; maps; char and player path segments; the state at a message",
+  "description": "Character and world text may read the scene and own variables. Missing cast members have no value (Format 8.2, 8.3, 9).",
   "story": {
     "kind": "story",
     "characters": [
       {
-        "id": "a",
+        "id": "ann",
         "name": "Ann",
-        "description": "Ann."
+        "description": "Ann.",
+        "variables": [
+          {
+            "id": "nerve",
+            "type": "int",
+            "description": "d",
+            "initial": 2
+          }
+        ]
       },
       {
-        "id": "b",
-        "name": "Bea",
-        "description": "Bea."
+        "id": "zed",
+        "name": "Zed",
+        "description": "Zed.",
+        "variables": [
+          {
+            "id": "mood",
+            "type": "string",
+            "description": "d",
+            "initial": "calm"
+          }
+        ]
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w",
+        "name": "W",
+        "locations": [
+          {
+            "id": "hall",
+            "name": "Hall"
+          }
+        ],
+        "variables": [
+          {
+            "id": "tide",
+            "type": "int",
+            "description": "d",
+            "initial": 4
+          }
+        ]
       }
     ],
     "scenarios": [
       {
         "id": "s",
-        "variables": [
+        "cast": [
           {
-            "id": "approach",
-            "type": "enum",
-            "values": [
-              "quiet",
-              "loud"
-            ],
-            "labels": {
-              "quiet": "Slip in unseen"
-            },
-            "initial": "quiet",
-            "by": [
-              "player"
-            ],
-            "description": "d"
+            "seat": "you"
           },
+          {
+            "character": "ann"
+          }
+        ],
+        "variables": [
           {
             "id": "bell",
             "type": "int",
-            "initial": 7,
-            "by": [
-              "player"
-            ],
-            "description": "d"
-          },
-          {
-            "id": "debt",
-            "type": "int",
-            "initial": -1200,
-            "description": "d"
-          },
-          {
-            "id": "big",
-            "type": "int",
-            "initial": 9007199254740991,
-            "description": "d"
-          },
-          {
-            "id": "ok",
-            "type": "bool",
-            "initial": true,
-            "description": "d"
-          },
-          {
-            "id": "inv",
-            "type": "set",
-            "values": [
-              "rope",
-              "torch"
-            ],
-            "labels": {
-              "rope": "a coil of rope"
-            },
-            "initial": [
-              "rope",
-              "torch"
-            ],
-            "description": "d"
+            "description": "d",
+            "initial": 6
           },
           {
             "id": "trust",
             "type": "int",
-            "per": [
-              "a",
-              "b"
-            ],
-            "initial": {
-              "*": 50,
-              "a": 70
-            },
-            "description": "d"
-          },
-          {
-            "id": "leader",
-            "type": "string",
-            "initial": "b",
-            "description": "a character ID"
-          },
-          {
-            "id": "mood",
-            "type": "enum",
-            "values": [
-              "calm"
-            ],
-            "labels": {
-              "calm": "{{state.leader}} is calm"
-            },
-            "description": "d"
-          },
-          {
-            "id": "crew",
-            "type": "set",
-            "initial": [
-              "b",
-              "a"
-            ],
-            "description": "character IDs"
+            "description": "d",
+            "per": "cast",
+            "initialFor": {
+              "ann": 70,
+              "you": 50
+            }
           }
         ]
       }
@@ -123,104 +85,79 @@
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "s",
       "characters": [
         {
-          "id": "p",
+          "id": "you",
           "name": "Pat",
           "description": "Pat."
         }
-      ],
-      "players": [
-        "p"
       ]
     },
     "messages": [
       {
         "id": "1",
         "from": "player",
+        "char": "you",
         "content": [
           {
             "text": "x"
           }
-        ]
-      },
-      {
-        "id": "2",
-        "parent": "1",
-        "from": "player",
-        "content": [
-          {
-            "text": "y"
-          }
         ],
-        "changes": [
-          {
-            "by": "player",
-            "set": {
-              "state.bell": 8,
-              "state.approach": "loud"
-            }
-          }
-        ]
+        "set": {
+          "scene.location": "hall",
+          "scene.present": [
+            "you",
+            "ann"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
       }
     ]
   },
   "tests": [
     {
-      "type": "macro",
-      "at": "1",
-      "text": "{{state.approach}} at {{state.bell}}",
-      "expect": "Slip in unseen at 7"
-    },
-    {
-      "type": "macro",
-      "name": "against the state at that message; unlabeled values render raw",
-      "at": "2",
-      "text": "{{state.approach}} at {{state.bell}}",
-      "expect": "loud at 8"
-    },
-    {
-      "type": "macro",
-      "name": "integers in decimal, booleans as true or false",
-      "text": "{{state.debt}} {{state.big}} {{state.ok}}",
-      "expect": "-1200 9007199254740991 true"
-    },
-    {
-      "type": "macro",
-      "text": "{{state.inv}}",
-      "expect": "a coil of rope, torch"
-    },
-    {
-      "type": "macro",
-      "name": "player is Pat, whom trust has no key for: an absent key renders as nothing",
-      "char": "a",
-      "text": "{{state.trust.char}} {{state.trust.player}} {{state.trust.b}}",
-      "expect": "70  50"
-    },
-    {
-      "type": "macro",
-      "name": "a whole map renders as Name: value pairs; an absent key renders as nothing; an undeclared variable, and a path segment that isn't an author ID, such as the reserved word in, are left as written; a char segment without a character names no key",
-      "text": "{{state.trust}} {{state.trust.zed}} {{state.nope}} {{state.trust.char}} {{state.trust.in}}",
-      "expect": "Ann: 70, Bea: 50  {{state.nope}}  {{state.trust.in}}"
-    },
-    {
-      "type": "macro",
-      "name": "a set of character IDs",
-      "text": "{{state.crew}}",
-      "expect": "Bea, Ann"
-    },
-    {
-      "type": "macro",
-      "name": "a label is used as written: macros in it don't resolve",
-      "text": "{{state.mood}}",
-      "expect": "{{state.leader}} is calm"
-    },
-    {
       "type": "check",
       "expect": {
         "codes": []
       }
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{state.bell}} {{characters.ann.nerve}} {{worlds.w.tide}}",
+      "expect": "6 2 4"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{own.nerve}} {{scene.location}}",
+      "owner": "ann",
+      "expect": "2 Hall"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "text": "{{own.tide}} {{scene.location}}",
+      "owner": "w",
+      "expect": "4 Hall"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "for": "ann",
+      "text": "{{state.trust.ann}} {{state.trust[char]}} {{state.trust[player]}} {{state.trust['ann']}}",
+      "expect": "70 70 50 70"
+    },
+    {
+      "type": "macro",
+      "at": "1",
+      "for": "narrator",
+      "text": "[{{characters.zed.mood}}] [{{state.trust.zed}}] [{{state.trust[char]}}] [{{state.bell.x}}]",
+      "expect": "[] [] [] []"
     }
   ]
 }

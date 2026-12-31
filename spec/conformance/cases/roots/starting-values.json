@@ -1,0 +1,190 @@
+{
+  "description": "Default state uses declared types and bounds. A cast override replaces the baseline for just one character. The root records only the scene when nothing else changes (Format 8.1, 8.3, 8.6, 11.1).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann.",
+        "variables": [
+          {
+            "id": "nerve",
+            "type": "int",
+            "description": "d",
+            "min": 0,
+            "max": 3,
+            "initial": 2
+          },
+          {
+            "id": "feelings",
+            "type": "int",
+            "description": "d",
+            "per": "cast",
+            "initial": 1,
+            "initialFor": {
+              "bea": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "bea",
+        "name": "Bea",
+        "description": "Bea."
+      }
+    ],
+    "worlds": [
+      {
+        "id": "w1",
+        "name": "One",
+        "variables": [
+          {
+            "id": "weather",
+            "type": "enum",
+            "description": "d",
+            "values": [
+              "rain",
+              "fog"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w2",
+        "name": "Two",
+        "variables": [
+          {
+            "id": "tide",
+            "type": "int",
+            "description": "d"
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "worlds": [
+          "w1"
+        ],
+        "variables": [
+          {
+            "id": "flag",
+            "type": "bool",
+            "description": "d"
+          },
+          {
+            "id": "level",
+            "type": "int",
+            "description": "d",
+            "min": 3
+          },
+          {
+            "id": "debt",
+            "type": "int",
+            "description": "d",
+            "max": -1
+          },
+          {
+            "id": "note",
+            "type": "string",
+            "description": "d"
+          },
+          {
+            "id": "phase",
+            "type": "enum",
+            "description": "d",
+            "values": [
+              "setup",
+              "heist"
+            ]
+          },
+          {
+            "id": "leader",
+            "type": "character",
+            "description": "d"
+          },
+          {
+            "id": "inv",
+            "type": "set",
+            "description": "d"
+          },
+          {
+            "id": "tags",
+            "type": "set",
+            "description": "d",
+            "values": [
+              "a",
+              "b",
+              "c"
+            ],
+            "initial": [
+              "c",
+              "a"
+            ]
+          },
+          {
+            "id": "store",
+            "type": "int",
+            "description": "d",
+            "per": "*"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "state",
+      "absent": [
+        "worlds.w2.tide",
+        "characters.ann.feelings.you"
+      ],
+      "expect": {
+        "scene.location": "",
+        "scene.present": [
+          "ann",
+          "bea"
+        ],
+        "scene.players": [],
+        "state.flag": false,
+        "state.level": 3,
+        "state.debt": -1,
+        "state.note": "",
+        "state.phase": "setup",
+        "state.leader": "",
+        "state.inv": [],
+        "state.tags": [
+          "c",
+          "a"
+        ],
+        "state.store": {},
+        "characters.ann.nerve": 2,
+        "characters.ann.feelings.ann": 1,
+        "characters.ann.feelings.bea": 3,
+        "worlds.w1.weather": "rain"
+      }
+    },
+    {
+      "type": "root",
+      "players": [],
+      "expect": {
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "ann",
+            "bea"
+          ],
+          "scene.players": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,403 @@
+{
+  "description": "Keywords and hit() use the same folding and check the two ends of each match independently (Format 7.2, 10.2).",
+  "note": "Each child of r contributes one text. The 31 marks in long are U+0651. In scripts, each character appears between Latin letters and on both sides of a Latin letter.",
+  "story": {
+    "kind": "story",
+    "scenarios": [
+      {
+        "id": "s",
+        "entries": [
+          {
+            "id": "literal",
+            "keywords": [
+              "/dragons?/i"
+            ],
+            "text": "A literal pattern."
+          }
+        ]
+      }
+    ]
+  },
+  "session": {
+    "header": {
+      "kind": "session",
+      "id": "x",
+      "scenario": "s"
+    },
+    "messages": [
+      {
+        "id": "r",
+        "from": "system",
+        "set": {
+          "scene.location": "",
+          "scene.present": [],
+          "scene.players": []
+        }
+      },
+      {
+        "id": "word",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "Bea's boat, KAI_ROOM, room 12 and C++11."
+          }
+        ]
+      },
+      {
+        "id": "stars",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "Kaiden waves."
+          }
+        ]
+      },
+      {
+        "id": "literal",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "a*b and /DRAGONS?/i and *"
+          }
+        ]
+      },
+      {
+        "id": "plain",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "axxb and dragons."
+          }
+        ]
+      },
+      {
+        "id": "second",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "A brainstorm lantern, then the storm lantern."
+          }
+        ]
+      },
+      {
+        "id": "apart",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "After the storm, lantern oil fills a brainstorm lantern."
+          }
+        ]
+      },
+      {
+        "id": "accent",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "café au lait, voilà"
+          }
+        ]
+      },
+      {
+        "id": "case",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "ΣΊΣΥΦΟΣ, STRAẞE, GASSE"
+          }
+        ]
+      },
+      {
+        "id": "turkish",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "İstanbul, sınır, I"
+          }
+        ]
+      },
+      {
+        "id": "forms",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "ＫＡＩ opens oﬃce ². ❤️"
+          }
+        ]
+      },
+      {
+        "id": "marks",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "Don’t, ‘tis a well‑known thief. Maʼam."
+          }
+        ]
+      },
+      {
+        "id": "arabic",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "كِتَــابٌ عن الآن"
+          }
+        ]
+      },
+      {
+        "id": "long",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "كّّّّّّّّّّّّّّّّّّّّّّّّّّّّّّّتاب"
+          }
+        ]
+      },
+      {
+        "id": "hebrew",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "שָׁלוֹם, ג׳ורג׳"
+          }
+        ]
+      },
+      {
+        "id": "mixed",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "Kaiは近づいた。女王様がKaidenを待つ。A本B"
+          }
+        ]
+      },
+      {
+        "id": "hangul",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "여왕이 온다"
+          }
+        ]
+      },
+      {
+        "id": "thai",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "มีปีใหม่"
+          }
+        ]
+      },
+      {
+        "id": "scripts",
+        "parent": "r",
+        "from": "system",
+        "content": [
+          {
+            "text": "x語x 語a語 xあx あbあ xアx アcア xーx ーdー xㄅx ㄅeㄅ xꀀx ꀀfꀀ x가x 가g가 xกx กhก xກx ກiກ xកx កjក xကx ကkက xༀx ༀlༀ xᥐx ᥐmᥐ xᦀx ᦀnᦀ xᨠx ᨠoᨠ xꪀx ꪀpꪀ xꦄx ꦄqꦄ xᬅx ᬅrᬅ xᯀx ᯀsᯀ xꨀx ꨀtꨀ"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "condition",
+      "at": "word",
+      "expr": "hit('bea') && hit('kai') && hit('c++')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "word",
+      "expr": "hit('boa') || hit('oat') || hit('room 1')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "stars",
+      "expr": "hit('Kai*') && hit('*den') && hit('*aide*') && hit('waves*')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "stars",
+      "expr": "hit('aiden*') || hit('*kai')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "literal",
+      "expr": "hit('a*b') && hit('/dragons?/i') && hit('***')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "plain",
+      "expr": "hit('a*b') || hit('/dragons?/i')",
+      "expect": false
+    },
+    {
+      "type": "active",
+      "at": "literal",
+      "expect": [
+        "scenarios/s/literal"
+      ]
+    },
+    {
+      "type": "active",
+      "at": "plain",
+      "expect": []
+    },
+    {
+      "type": "condition",
+      "name": "empty after removing edge stars and folding",
+      "at": "literal",
+      "expr": "hit('') || hit('*') || hit('**') || hit('️') || hit('*ـ')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "second",
+      "expr": "hit('storm lantern')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "apart",
+      "expr": "hit('storm lantern')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "accent",
+      "expr": "hit('café') && hit('voilà') && !hit('cafe')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "simple folding, including final sigma",
+      "at": "case",
+      "expr": "hit('σίσυφος') && hit('straße') && !hit('gaße')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "turkish",
+      "expr": "hit('İSTANBUL') && hit('sınır') && hit('i')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "no locale-specific overrides",
+      "at": "turkish",
+      "expr": "hit('istanbul') || hit('sinir') || hit('ı')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "at": "forms",
+      "expr": "hit('kai') && hit('office') && hit('2') && hit('❤')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "marks",
+      "expr": "hit(\"don't\") && hit(\"'tis\") && hit('well-known') && hit(\"ma'am\")",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "compose the alef before removing marks",
+      "at": "arabic",
+      "expr": "hit('كتاب') && hit('الآن') && !hit('الان')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "normalization inserts no U+034F",
+      "at": "long",
+      "expr": "hit('كتاب')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "hebrew",
+      "expr": "hit('שלום') && hit(\"ג'ורג'\") && !hit('לום')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "mixed",
+      "expr": "hit('Kai') && hit('女王') && hit('本')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "a boundary inside a Latin word still fails at the other end",
+      "at": "mixed",
+      "expr": "hit('がKai') || hit('denを')",
+      "expect": false
+    },
+    {
+      "type": "condition",
+      "name": "a suffix can follow a Korean word but a match cannot start inside it",
+      "at": "hangul",
+      "expr": "hit('여왕') && hit('*왕') && !hit('왕')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "name": "the final mark still belongs to the match unless a star lifts that boundary",
+      "at": "thai",
+      "expr": "hit('ใหม่') && hit('ปี') && !hit('ป') && hit('ป*')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "scripts",
+      "expr": "hit('語') && hit('a') && hit('あ') && hit('b') && hit('ア') && hit('c') && hit('ー') && hit('d') && hit('ㄅ') && hit('e')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "scripts",
+      "expr": "hit('ꀀ') && hit('f') && hit('가') && hit('g') && hit('ก') && hit('h') && hit('ກ') && hit('i') && hit('ក') && hit('j')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "scripts",
+      "expr": "hit('က') && hit('k') && hit('ༀ') && hit('l') && hit('ᥐ') && hit('m') && hit('ᦀ') && hit('n') && hit('ᨠ') && hit('o')",
+      "expect": true
+    },
+    {
+      "type": "condition",
+      "at": "scripts",
+      "expr": "hit('ꪀ') && hit('p') && hit('ꦄ') && hit('q') && hit('ᬅ') && hit('r') && hit('ᯀ') && hit('s') && hit('ꨀ') && hit('t')",
+      "expect": true
+    }
+  ]
+}

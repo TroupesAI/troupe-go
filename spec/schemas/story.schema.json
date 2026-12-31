@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://docs.troupes.ai/schema/0.15/story.schema.json",
+  "$id": "https://docs.troupes.ai/schema/0.16/story.schema.json",
   "title": "Troupe story",
   "description": "A Troupe story: characters, worlds and scenarios, with publishing metadata stated once.",
   "type": "object",
@@ -23,24 +23,28 @@
       "$ref": "#/$defs/opaqueId"
     },
     "name": {
-      "$ref": "#/$defs/nonEmpty"
+      "$ref": "#/$defs/oneLine"
     },
     "tagline": {
-      "$ref": "#/$defs/nonEmpty"
+      "$ref": "#/$defs/oneLine"
     },
     "version": {
       "$ref": "#/$defs/nonEmpty"
     },
     "authors": {
-      "$ref": "#/$defs/list"
+      "$ref": "#/$defs/list",
+      "items": {
+        "$ref": "#/$defs/oneLine"
+      }
     },
-    "credits": {
-      "$ref": "#/$defs/nonEmpty"
+    "about": {
+      "$ref": "#/$defs/longText"
     },
     "language": {
       "description": "A BCP 47 language tag (Format 2.5).",
       "type": "string",
-      "pattern": "^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$"
+      "pattern": "^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$",
+      "maxLength": 1000
     },
     "tags": {
       "$ref": "#/$defs/list"
@@ -57,7 +61,8 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/nonEmpty"
-      }
+      },
+      "maxItems": 1000
     },
     "cover": {
       "$ref": "#/$defs/image"
@@ -65,23 +70,33 @@
     "characters": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/character"
+        "$ref": "#/$defs/character",
+        "properties": {
+          "id": {
+            "not": {
+              "const": "you"
+            }
+          }
+        }
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 256
     },
     "worlds": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/world"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 256
     },
     "scenarios": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/scenario"
       },
-      "minItems": 1
+      "minItems": 1,
+      "maxItems": 100
     },
     "ext": {
       "$ref": "#/$defs/ext"
@@ -91,10 +106,11 @@
     "version": {
       "description": "Spec version as major.minor, compared as two integers.",
       "type": "string",
-      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+      "maxLength": 1000
     },
     "id": {
-      "description": "An author ID. CEL reserved words are not allowed.",
+      "description": "An author ID (Format 2.3).",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
       "not": {
@@ -123,115 +139,145 @@
         ]
       }
     },
-    "ownerId": {
-      "description": "A character, world or scenario ID.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/id"
-        },
-        {
-          "not": {
-            "enum": [
-              "char",
-              "player",
-              "narrator",
-              "session",
-              "state",
-              "scene",
-              "players",
-              "own"
-            ]
-          }
-        }
-      ]
-    },
     "characterId": {
-      "$ref": "#/$defs/ownerId"
-    },
-    "variableId": {
-      "allOf": [
-        {
-          "$ref": "#/$defs/id"
-        },
-        {
-          "not": {
-            "enum": [
-              "scene",
-              "own"
-            ]
-          }
-        }
-      ]
+      "$ref": "#/$defs/id",
+      "description": "The ID of a character or seat.",
+      "not": {
+        "enum": [
+          "char",
+          "player",
+          "narrator",
+          "everyone",
+          "session"
+        ]
+      }
     },
     "opaqueId": {
-      "description": "A message or story ID.",
+      "description": "A message, session or story ID.",
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{1,64}$"
     },
     "entryRef": {
-      "description": "<owner>/<entryId>, where the owner is a character, world or scenario ID, or session.",
+      "description": "An entry reference (Format 2.4).",
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]{0,63}/[a-z][a-z0-9_]{0,63}$"
+      "pattern": "^(session|(characters|worlds|scenarios)/[a-z][a-z0-9_]{0,63})/[a-z][a-z0-9_]{0,63}$"
     },
     "stateKey": {
-      "description": "A state key (Format 8.5): a full name, followed by a key for keyed variables; or scene.location / scene.present.",
       "type": "string",
-      "pattern": "^(state(\\.[a-z][a-z0-9_]{0,63}){1,3}|scene\\.location|scene\\.present)$"
+      "pattern": "^((state|characters\\.[a-z][a-z0-9_]{0,63}|worlds\\.[a-z][a-z0-9_]{0,63})(\\.[a-z][a-z0-9_]{0,63}){1,2}|scene\\.(location|present|players))$"
     },
     "stateValues": {
-      "description": "State keys with absolute values, validated against their declarations.",
+      "description": "State keys with absolute values (Format 8.5).",
       "type": "object",
+      "minProperties": 1,
       "propertyNames": {
         "$ref": "#/$defs/stateKey"
       },
-      "additionalProperties": {
-        "$ref": "#/$defs/stateValue"
-      },
-      "minProperties": 1
-    },
-    "stateValue": {
-      "description": "A state value, with no null at any depth (Format 2.2).",
-      "not": {
-        "type": "null"
-      },
-      "items": {
-        "$ref": "#/$defs/stateValue"
+      "properties": {
+        "scene.location": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "$ref": "#/$defs/id"
+            }
+          ]
+        },
+        "scene.present": {
+          "$ref": "#/$defs/characterIds"
+        },
+        "scene.players": {
+          "$ref": "#/$defs/characterIds"
+        }
       },
       "additionalProperties": {
         "$ref": "#/$defs/stateValue"
       }
     },
+    "stateValue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/keyValue"
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[^\\r\\n\u2028\u2029]+$",
+            "maxLength": 4000
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/keyValue"
+          },
+          "maxProperties": 256
+        }
+      ]
+    },
     "nonEmpty": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "oneLine": {
+      "type": "string",
+      "pattern": "^[^\\r\\n\u2028\u2029]+$",
+      "maxLength": 1000
+    },
+    "longText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100000
     },
     "timestamp": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
-    },
-    "httpsUrl": {
-      "type": "string",
-      "pattern": "^https://\\S+$",
-      "format": "uri"
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$",
+      "maxLength": 1000
     },
     "packagePath": {
       "description": "A relative path inside a package (Format 12.3).",
       "type": "string",
+      "maxLength": 255,
       "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
     },
+    "base64": {
+      "$comment": "Check the payload length separately. Repeating a counted group can exhaust the regex stack on large files.",
+      "type": "string",
+      "pattern": "^[^,]*,(?:....)+$"
+    },
     "image": {
-      "description": "A package path, an https URL, or a base64 data URI of a raster image.",
+      "description": "A package path or a base64 data URI of a raster image (Format 12.2).",
       "anyOf": [
         {
           "$ref": "#/$defs/packagePath"
         },
         {
-          "$ref": "#/$defs/httpsUrl"
+          "$ref": "#/$defs/base64",
+          "pattern": "^data:image/(png|jpeg|webp|avif|gif);base64,[A-Za-z0-9+/]+={0,2}$"
+        }
+      ]
+    },
+    "audio": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/packagePath",
+          "pattern": "\\.([mM][pP]3|[mM]4[aA]|[oO][gG][gG]|[wW][aA][vV])$"
         },
         {
-          "type": "string",
-          "pattern": "^data:image/(png|jpeg|webp|avif|gif);base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$"
+          "$ref": "#/$defs/base64",
+          "pattern": "^data:audio/(mpeg|mp4|ogg|wav);base64,[A-Za-z0-9+/]+={0,2}$"
+        }
+      ]
+    },
+    "video": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/packagePath",
+          "pattern": "\\.([mM][pP]4|[wW][eE][bB][mM])$"
+        },
+        {
+          "$ref": "#/$defs/base64",
+          "pattern": "^data:video/(mp4|webm);base64,[A-Za-z0-9+/]+={0,2}$"
         }
       ]
     },
@@ -262,16 +308,20 @@
           "$ref": "#/$defs/characterId"
         },
         "name": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "aliases": {
-          "$ref": "#/$defs/list"
+          "$ref": "#/$defs/list",
+          "items": {
+            "$ref": "#/$defs/oneLine"
+          }
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 100000
         },
         "summary": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "examples": {
           "type": "array",
@@ -280,26 +330,51 @@
             "minItems": 1,
             "items": {
               "$ref": "#/$defs/line"
-            }
+            },
+            "maxItems": 1000
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 1000
         },
         "entries": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/entry"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 10000
         },
         "variables": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/variable"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 1000
         },
         "avatar": {
           "$ref": "#/$defs/image"
+        },
+        "images": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+            "type": "object",
+            "required": [
+              "src",
+              "tags"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "src": {
+                "$ref": "#/$defs/image"
+              },
+              "tags": {
+                "$ref": "#/$defs/list"
+              }
+            }
+          }
         },
         "ext": {
           "$ref": "#/$defs/ext"
@@ -327,7 +402,8 @@
           ]
         },
         "text": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 100000
         },
         "ext": {
           "$ref": "#/$defs/ext"
@@ -343,34 +419,37 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "#/$defs/ownerId"
+          "$ref": "#/$defs/settingId"
         },
         "name": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "description": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "locations": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/location"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 1000
         },
         "entries": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/entry"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 10000
         },
         "variables": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/variable"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 1000
         },
         "ext": {
           "$ref": "#/$defs/ext"
@@ -389,10 +468,10 @@
           "$ref": "#/$defs/id"
         },
         "name": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "description": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "parent": {
           "$ref": "#/$defs/id"
@@ -417,50 +496,28 @@
           "$ref": "#/$defs/id"
         },
         "text": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 100000
         },
         "title": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "keywords": {
-          "$ref": "#/$defs/list"
+          "$ref": "#/$defs/list",
+          "items": {
+            "$ref": "#/$defs/oneLine"
+          }
         },
         "when": {
-          "$ref": "#/$defs/nonEmpty"
-        },
-        "scanDepth": {
-          "type": "integer",
-          "minimum": 0,
-          "default": 4,
-          "maximum": 100
-        },
-        "once": {
-          "type": "boolean"
-        },
-        "sticky": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "cooldown": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
         },
         "chance": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0,
           "maximum": 100,
           "default": 100
-        },
-        "group": {
-          "$ref": "#/$defs/id"
-        },
-        "weight": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000000,
-          "default": 1
         },
         "priority": {
           "type": "integer",
@@ -493,34 +550,12 @@
           "type": "boolean"
         }
       },
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "retrievable"
-            ],
-            "properties": {
-              "retrievable": {
-                "const": true
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "title"
-            ]
-          }
-        },
-        {
-          "description": "An entry placed by depth has no position.",
-          "not": {
-            "required": [
-              "position",
-              "depth"
-            ]
-          }
-        }
-      ]
+      "not": {
+        "required": [
+          "position",
+          "depth"
+        ]
+      }
     },
     "scenario": {
       "type": "object",
@@ -530,19 +565,19 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "#/$defs/ownerId"
+          "$ref": "#/$defs/settingId"
         },
         "name": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "tagline": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "premise": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "briefing": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "mode": {
           "enum": [
@@ -552,7 +587,7 @@
           "default": "characters"
         },
         "narratorName": {
-          "$ref": "#/$defs/nonEmpty",
+          "$ref": "#/$defs/oneLine",
           "default": "the narrator"
         },
         "cast": {
@@ -560,35 +595,40 @@
           "items": {
             "$ref": "#/$defs/castMember"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 1000
         },
         "worlds": {
           "description": "World IDs; [] for none.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ownerId"
-          }
+            "$ref": "#/$defs/settingId"
+          },
+          "maxItems": 1000
         },
         "openings": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/opening"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 100
         },
         "entries": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/entry"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 10000
         },
         "variables": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/variable"
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 1000
         },
         "ext": {
           "$ref": "#/$defs/ext"
@@ -599,11 +639,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "seat": {
+          "$ref": "#/$defs/characterId"
+        },
         "character": {
           "$ref": "#/$defs/characterId"
         },
         "notes": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "ext": {
           "$ref": "#/$defs/ext"
@@ -615,25 +658,23 @@
           "type": "boolean"
         }
       },
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "player"
-            ],
-            "properties": {
-              "player": {
-                "const": true
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "character"
-            ]
-          }
+      "if": {
+        "required": [
+          "seat"
+        ]
+      },
+      "then": {
+        "properties": {
+          "character": false,
+          "player": false,
+          "spoiler": false
         }
-      ]
+      },
+      "else": {
+        "required": [
+          "character"
+        ]
+      }
     },
     "opening": {
       "type": "object",
@@ -646,17 +687,29 @@
           "$ref": "#/$defs/id"
         },
         "name": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/oneLine"
         },
         "set": {
-          "$ref": "#/$defs/stateValues"
+          "$ref": "#/$defs/stateValues",
+          "properties": {
+            "scene.players": false
+          }
         },
         "content": {
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/part"
-          }
+            "$ref": "#/$defs/part",
+            "properties": {
+              "text": {
+                "maxLength": 100000
+              },
+              "alt": {
+                "maxLength": 100000
+              }
+            }
+          },
+          "maxItems": 1000
         },
         "ext": {
           "$ref": "#/$defs/ext"
@@ -673,13 +726,17 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "$ref": "#/$defs/variableId"
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/oneLine"
         },
         "type": {
           "enum": [
             "bool",
             "int",
             "string",
+            "character",
             "enum",
             "set"
           ]
@@ -690,14 +747,18 @@
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/nonEmpty"
-          }
+          },
+          "maxItems": 1000
         },
         "labels": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/$defs/nonEmpty"
+            "$ref": "#/$defs/oneLine"
           },
-          "minProperties": 1
+          "minProperties": 1,
+          "propertyNames": {
+            "maxLength": 1000
+          }
         },
         "min": {
           "type": "integer",
@@ -710,35 +771,26 @@
           "maximum": 9007199254740991
         },
         "initial": {
-          "description": "Validity is checked against the declaration (INVALID_VALUE).",
-          "$ref": "#/$defs/stateValue",
-          "if": {
-            "type": "object"
-          },
-          "then": {
-            "minProperties": 1
-          }
+          "$ref": "#/$defs/stateValue"
         },
         "per": {
-          "anyOf": [
-            {
-              "enum": [
-                "cast",
-                "*"
-              ]
-            },
-            {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "$ref": "#/$defs/keyId"
-              }
-            }
+          "enum": [
+            "cast",
+            "*"
           ]
         },
+        "initialFor": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/characterId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/keyValue"
+          }
+        },
         "description": {
-          "$ref": "#/$defs/nonEmpty"
+          "$ref": "#/$defs/longText"
         },
         "by": {
           "type": "array",
@@ -749,7 +801,9 @@
               "model"
             ]
           },
-          "minItems": 1
+          "default": [
+            "model"
+          ]
         },
         "maxStep": {
           "type": "integer",
@@ -788,7 +842,8 @@
                 "enum": [
                   "int",
                   "string",
-                  "bool"
+                  "bool",
+                  "character"
                 ]
               }
             }
@@ -836,7 +891,10 @@
           "if": {
             "properties": {
               "type": {
-                "const": "string"
+                "enum": [
+                  "string",
+                  "character"
+                ]
               }
             }
           },
@@ -861,7 +919,20 @@
           },
           "then": {
             "properties": {
-              "initial": false
+              "oneWay": {
+                "const": false
+              },
+              "maxStep": false,
+              "initial": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "initial": {
+                "$ref": "#/$defs/keyValue"
+              }
             }
           }
         },
@@ -886,17 +957,33 @@
             }
           }
         }
-      ]
+      ],
+      "dependentSchemas": {
+        "initialFor": {
+          "required": [
+            "per"
+          ],
+          "properties": {
+            "per": {
+              "const": "cast"
+            }
+          }
+        }
+      }
     },
     "part": {
-      "description": "A text part, or an image part with type image (Format 11).",
+      "description": "A text or media part (Format 11, 12.2).",
       "if": {
         "required": [
           "type"
         ],
         "properties": {
           "type": {
-            "const": "image"
+            "enum": [
+              "image",
+              "audio",
+              "video"
+            ]
           }
         }
       },
@@ -908,14 +995,14 @@
         "additionalProperties": false,
         "properties": {
           "type": true,
-          "src": {
-            "$ref": "#/$defs/image"
-          },
+          "src": true,
           "alt": {
-            "$ref": "#/$defs/nonEmpty"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200000
           },
           "speaker": {
-            "$ref": "#/$defs/characterId"
+            "$ref": "#/$defs/speaker"
           },
           "ext": {
             "$ref": "#/$defs/ext"
@@ -923,7 +1010,39 @@
           "knownBy": {
             "$ref": "#/$defs/knownBy"
           }
-        }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "type": {
+                "const": "image"
+              },
+              "src": {
+                "$ref": "#/$defs/image"
+              }
+            }
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "audio"
+              },
+              "src": {
+                "$ref": "#/$defs/audio"
+              }
+            }
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "video"
+              },
+              "src": {
+                "$ref": "#/$defs/video"
+              }
+            }
+          }
+        ]
       },
       "else": {
         "type": "object",
@@ -936,10 +1055,11 @@
             "const": "text"
           },
           "text": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 200000
           },
           "speaker": {
-            "$ref": "#/$defs/characterId"
+            "$ref": "#/$defs/speaker"
           },
           "knownBy": {
             "$ref": "#/$defs/knownBy"
@@ -950,58 +1070,79 @@
         }
       }
     },
-    "boundaries": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "lines": {
-          "$ref": "#/$defs/list"
-        },
-        "veils": {
-          "$ref": "#/$defs/list"
-        },
-        "ext": {
-          "$ref": "#/$defs/ext"
-        }
-      },
-      "minProperties": 1
-    },
     "list": {
       "description": "A non-empty list of strings.",
       "type": "array",
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/nonEmpty"
-      }
+      },
+      "maxItems": 1000
     },
     "knownBy": {
-      "description": "Character IDs, or narrator; non-empty.",
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/characterId"
-          },
-          {
-            "const": "narrator"
-          }
-        ]
-      }
-    },
-    "keyId": {
-      "description": "A variable key: an author ID other than char and player.",
-      "allOf": [
+      "anyOf": [
         {
-          "$ref": "#/$defs/id"
+          "const": "everyone"
         },
         {
-          "not": {
-            "enum": [
-              "char",
-              "player"
-            ]
-          }
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/speaker"
+          },
+          "maxItems": 1000
+        }
+      ]
+    },
+    "settingId": {
+      "$ref": "#/$defs/characterId",
+      "description": "A world or scenario ID.",
+      "not": {
+        "const": "you"
+      }
+    },
+    "characterIds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/characterId"
+      },
+      "uniqueItems": true,
+      "maxItems": 1000
+    },
+    "keyValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "string",
+          "maxLength": 4000
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "uniqueItems": true,
+          "maxItems": 256
+        }
+      ]
+    },
+    "speaker": {
+      "description": "A character ID, or narrator.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/characterId"
+        },
+        {
+          "const": "narrator"
         }
       ]
     }

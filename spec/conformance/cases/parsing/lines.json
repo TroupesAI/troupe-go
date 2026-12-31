@@ -5,7 +5,7 @@
       "type": "parse",
       "name": "a session",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\"kind\":\"session\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"content\":[{\"text\":\"Hi.\"}]}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}\n",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hi.\"}]}\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}\n",
       "expect": {
         "codes": []
       }
@@ -14,7 +14,7 @@
       "type": "parse",
       "name": "CRLF and no final newline",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\"kind\":\"session\",\"scenario\":\"s\"}\r\n{\"id\":\"1\",\"from\":\"player\",\"content\":[{\"text\":\"Hi.\"}]}\r\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\r\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hi.\"}]}\r\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}",
       "expect": {
         "codes": []
       }
@@ -23,7 +23,7 @@
       "type": "parse",
       "name": "an unreadable line is UNREADABLE",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\"kind\":\"session\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"content\":[{\"text\":\"Hi.\"}]}\n{\"id\":\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}\n",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\"}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hi.\"}]}\n{\"id\":\n{\"id\":\"2\",\"parent\":\"1\",\"from\":\"model\",\"content\":[{\"text\":\"Hello.\"}]}\n",
       "expect": {
         "codes": [
           "UNREADABLE"
@@ -32,9 +32,25 @@
     },
     {
       "type": "parse",
+      "name": "1,000 non-object lines followed by a message with an unknown parent",
+      "note": "Each 0 fails the message schema once. A reader that stops at 1,000 may omit the parent error.",
+      "level": "session",
+      "kind": "package",
+      "base64": "UEsDBBQAAAAIAAAAIQDemP1pegAAAFYIAAANAAAAc2Vzc2lvbi5qc29ubO2WMQoCQQxFe4+RWpa1sfAE3kEshjFqkE2WSQRlmLub6CmE8Jr8z+t/OliT54pwgHna7WELD+KLJ0VVEvaCItZ7Mb+1IpdGEgKMzZwkSZIkyd/Tf2O/+NKvpSFbBPJHgG9eXZssMfxvNQylCtvXOXUwfIV8pAnGeXwAUEsBAhQDFAAAAAgAAAAhAN6Y/Wl6AAAAVggAAA0AAAAAAAAAAAAAAKSBAAAAAHNlc3Npb24uanNvbmxQSwUGAAAAAAEAAQA7AAAApQAAAAAA",
+      "expect": {
+        "codes": [
+          "SCHEMA",
+          "UNKNOWN_REFERENCE"
+        ],
+        "failures": 1001,
+        "package": "session"
+      }
+    },
+    {
+      "type": "parse",
       "name": "an unreadable line hides the other lines' codes",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\"kind\":\"session\",\"scenario\":\"s\",\"mystery\":1}\n{\"id\":\"1\",\"from\":\"player\",\"at\":\"yesterday\",\"content\":[{\"text\":\"Hi.\"}]}\n{\"id\":\n",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"session\",\"id\":\"play\",\"scenario\":\"s\",\"mystery\":1}\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"at\":\"yesterday\",\"content\":[{\"text\":\"Hi.\"}]}\n{\"id\":\n",
       "expect": {
         "codes": [
           "UNREADABLE"
@@ -45,7 +61,7 @@
       "type": "parse",
       "name": "an unreadable header",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\n{\"id\":\"1\",\"from\":\"player\",\"content\":[{\"text\":\"Hi.\"}]}\n",
+      "text": "{\"troupe\":\"0.16\",\n{\"id\":\"1\",\"from\":\"player\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"text\":\"Hi.\"}]}\n",
       "expect": {
         "codes": [
           "UNREADABLE"
@@ -67,7 +83,7 @@
       "type": "parse",
       "name": "a story where a session is expected",
       "kind": "session",
-      "text": "{\"troupe\":\"0.15\",\"kind\":\"story\"}\n",
+      "text": "{\"troupe\":\"0.16\",\"kind\":\"story\"}\n",
       "expect": {
         "codes": [
           "UNREADABLE"

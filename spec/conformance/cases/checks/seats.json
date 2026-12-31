@@ -1,0 +1,123 @@
+{
+  "description": "A story can name seats, including those of other scenarios and their default casts, as speakers, audiences, cast keys and character values. Two scenarios may share a seat ID (Format 2.3, 6.1, 7.4, 8.3, 8.5).",
+  "story": {
+    "kind": "story",
+    "characters": [
+      {
+        "id": "ann",
+        "name": "Ann",
+        "description": "Ann.",
+        "examples": [
+          [
+            {
+              "speaker": "char",
+              "text": "Hm."
+            },
+            {
+              "speaker": "player",
+              "text": "What?"
+            },
+            {
+              "speaker": "boss",
+              "text": "Well?"
+            }
+          ]
+        ],
+        "entries": [
+          {
+            "id": "e",
+            "text": "e",
+            "knownBy": [
+              "narrator",
+              "boss",
+              "guest",
+              "you"
+            ]
+          }
+        ]
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "s",
+        "cast": [
+          {
+            "seat": "boss"
+          },
+          {
+            "character": "ann"
+          }
+        ],
+        "variables": [
+          {
+            "id": "trust",
+            "type": "int",
+            "description": "d",
+            "per": "cast",
+            "initialFor": {
+              "boss": 1,
+              "guest": 2
+            }
+          },
+          {
+            "id": "suspect",
+            "type": "character",
+            "description": "d",
+            "initial": "boss",
+            "labels": {
+              "boss": "The boss"
+            }
+          }
+        ],
+        "openings": [
+          {
+            "id": "o",
+            "set": {
+              "scene.present": [
+                "boss"
+              ],
+              "state.trust.boss": 5,
+              "state.suspect": "",
+              "state.trust.guest": 3
+            },
+            "content": [
+              {
+                "speaker": "narrator",
+                "text": "x",
+                "knownBy": [
+                  "boss"
+                ]
+              },
+              {
+                "speaker": "boss",
+                "text": "y"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t",
+        "cast": [
+          {
+            "seat": "guest"
+          },
+          {
+            "seat": "boss"
+          }
+        ]
+      },
+      {
+        "id": "u"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "type": "check",
+      "expect": {
+        "codes": []
+      }
+    }
+  ]
+}

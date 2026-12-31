@@ -10,81 +10,74 @@ import (
 	"strings"
 )
 
-// stored is a State as MarshalJSON writes it. A field Apply needs that an
-// earlier release didn't write is a pointer, written even when empty, as
-// Appeared is, and UnmarshalState wraps ErrStateFormat when it is nil, since
-// a default would be silently wrong.
+// State storage is private to this library. A later revision that needs
+// another field to resume replay must reject states that lack it.
 type stored struct {
-	Troupe string `json:"troupe"`
-	// Values holds every state key the state holds, as All yields it, with its
-	// value.
-	Values    map[string]jsontext.Value `json:"values"`
-	Player    string                    `json:"player,omitempty"`
-	Round     int                       `json:"round,omitzero"`
-	Opening   string                    `json:"opening,omitempty"`
-	At        string                    `json:"at,omitempty"`
-	ParentAt  string                    `json:"parentAt,omitempty"`
-	Entries   []Entry                   `json:"entries,omitempty"`
-	Activated map[string]int            `json:"activated,omitempty"`
-	Appeared  *[]string                 `json:"appeared"`
+	Troupe       string                    `json:"troupe"`
+	Values       map[string]jsontext.Value `json:"values"`
+	Location     string                    `json:"location"`
+	Present      []string                  `json:"present"`
+	Players      []string                  `json:"players"`
+	Cast         []string                  `json:"cast"`
+	Appeared     map[string]bool           `json:"appeared,omitempty"`
+	Opening      string                    `json:"opening,omitempty"`
+	Round        int                       `json:"round,omitzero"`
+	RoundID      string                    `json:"roundID,omitempty"`
+	Replied      bool                      `json:"replied,omitzero"`
+	LastAt       string                    `json:"lastAt,omitempty"`
+	BeforeTurnAt string                    `json:"beforeTurnAt,omitempty"`
+	TurnAt       string                    `json:"turnAt,omitempty"`
+	PlayerAt     string                    `json:"playerAt,omitempty"`
+	Player       string                    `json:"player,omitempty"`
+	Spoken       map[string]int            `json:"spoken,omitempty"`
+	Speeches     int                       `json:"speeches,omitzero"`
+	Entries      []Entry                   `json:"entries,omitempty"`
+	EntryAt      map[string]string         `json:"entryAt,omitempty"`
+	Dropped      map[string]bool           `json:"dropped,omitempty"`
 }
 
-// ErrStateFormat is what UnmarshalState's error wraps for a state stored in a
-// format this release doesn't read, as another Troupe version's or an earlier
-// release's may be. Apply computes it again.
+// ErrStateFormat is wrapped by UnmarshalState for an incompatible stored
+// format. Replay the path to compute the state again.
 var ErrStateFormat = errors.New("the stored state is in a format this release doesn't read")
 
-// MarshalJSON returns s as JSON that UnmarshalState reads back: every state
-// key and value s holds, and what else it keeps that depends on the path, such
-// as the rounds, the session entries in use, when entries were recorded as
-// activated and who has been present. The JSON names this module's Troupe
-// version; a later release reads it back or wraps ErrStateFormat. No string in
-// it holds U+0000, so a database's JSON type that refuses it, such as
-// PostgreSQL's jsonb, can hold it.
-//
-// It fails for the zero State.
+// MarshalJSON returns s as JSON for Play.UnmarshalState, including pending
+// writes to keys outside the cast, the current entries and the turn history
+// needed to continue replay. No string holds U+0000, so a database type such
+// as PostgreSQL's jsonb can hold it. The zero State cannot be stored.
 func (s State) MarshalJSON() ([]byte, error) {
 	if s.s == nil {
 		return nil, errors.New("troupe: the zero State holds nothing to store")
 	}
+	a := s.s
 	v := stored{
-		Troupe:    Version,
-		Values:    map[string]jsontext.Value{},
-		Player:    s.s.player,
-		Round:     s.s.round,
-		Opening:   s.s.opening,
-		At:        s.s.at,
-		ParentAt:  s.s.parentAt,
-		Entries:   s.s.entries,
-		Activated: s.s.activated,
-		Appeared:  &s.s.appeared,
+		Troupe: Version, Values: make(map[string]jsontext.Value, len(a.values)),
+		Location: a.location, Present: a.present, Players: a.players, Cast: a.cast, Appeared: a.appeared,
+		Opening: a.opening, Round: a.round, RoundID: a.roundID, Replied: a.replied,
+		LastAt: a.lastAt, BeforeTurnAt: a.beforeTurnAt, TurnAt: a.turnAt, PlayerAt: a.playerAt,
+		Player: a.player, Spoken: a.spoken, Speeches: a.speeches,
+		Dropped: a.dropped,
 	}
-	for key, x := range s.All() {
-		raw, err := json.Marshal(x)
+	v.Entries, v.EntryAt = a.sessionEntries()
+	for key, x := range a.values {
+		raw, err := json.Marshal(x, json.Deterministic(true))
 		if err != nil {
 			return nil, err
 		}
-		v.Values[key.Name] = raw
+		v.Values[key] = raw
 	}
 	data, err := json.Marshal(v, json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}
-	// JSON writes U+0000 as \u0000, and U+0001 as \u0001.
 	if !bytes.Contains(data, []byte(`\u000`)) {
 		return data, nil
 	}
 	return mapStrings(data, hideNUL.Replace)
 }
 
-// UnmarshalState returns the state that State.MarshalJSON wrote as data. It
-// is this play's state as it was stored, but for what the play has added
-// since: a state key the stored state doesn't hold, such as one of a joiner the
-// session's header has added, holds its initial value (Format 8.3).
-//
-// It fails when data isn't a stored state, or holds a state key or value that
-// isn't valid in this play (Format 8.5), and wraps ErrStateFormat when the
-// state is stored in a format this release doesn't read.
+// UnmarshalState restores JSON from State.MarshalJSON for the same story and
+// header. After changes to either, replay the messages instead. It wraps
+// ErrStateFormat for an incompatible storage format.
 func (pl *Play) UnmarshalState(data []byte) (State, error) {
 	if bytes.Contains(data, []byte(`\u0001`)) {
 		var err error
@@ -99,35 +92,40 @@ func (pl *Play) UnmarshalState(data []byte) (State, error) {
 	if v.Troupe != Version {
 		return State{}, fmt.Errorf("troupe: %w: it is of another Troupe version", ErrStateFormat)
 	}
-	if v.Appeared == nil {
-		return State{}, fmt.Errorf("troupe: %w: it doesn't say who has been present", ErrStateFormat)
+	if v.Values == nil || v.Cast == nil || v.Present == nil || v.Players == nil {
+		return State{}, errors.New("troupe: incomplete stored state")
 	}
-	sc := pl.scope
+	s := &state{
+		values: make(map[string]any, len(v.Values)), joined: map[string]bool{},
+		location: v.Location, present: v.Present, players: v.Players, cast: v.Cast, appeared: v.Appeared,
+		opening: v.Opening, round: v.Round, roundID: v.RoundID, replied: v.Replied,
+		lastAt: v.LastAt, beforeTurnAt: v.BeforeTurnAt, turnAt: v.TurnAt, playerAt: v.PlayerAt,
+		player: v.Player, spoken: v.Spoken, speeches: v.Speeches,
+		dropped: v.Dropped,
+	}
+	for _, id := range s.cast {
+		if pl.scope.all.characters[id] == nil {
+			return State{}, errors.New("troupe: unknown stored cast member")
+		}
+		s.joined[id] = true
+	}
+	for i := range v.Entries {
+		source, ok := v.EntryAt[v.Entries[i].ID]
+		if !ok {
+			return State{}, errors.New("troupe: missing entry source")
+		}
+		s.entries = &entryBatch{before: s.entries, message: source, add: v.Entries[i : i+1]}
+	}
 	for key, raw := range v.Values {
-		if !sc.valid(key, raw) {
-			return State{}, errors.New("troupe: the stored state holds a state key or value that isn't valid in this play")
+		b, _, ok := pl.scope.openingVariable(key)
+		if !ok {
+			return State{}, errors.New("troupe: unknown stored state key")
+		}
+		if s.values[key], ok = decodeValue(b.v, b.values, raw, false); !ok {
+			return State{}, errors.New("troupe: incompatible stored state value")
 		}
 	}
-	s := pl.initial.clone()
-	sc.apply(s, v.Values, nil, map[string]bool{})
-	s.player, s.round, s.opening, s.at, s.parentAt = v.Player, v.Round, v.Opening, v.At, v.ParentAt
-	s.entries, s.activated, s.appeared = v.Entries, v.Activated, *v.Appeared
-	return State{sc, s}, nil
-}
-
-// valid reports whether a change can set key to raw (Format 8.5). It doesn't
-// check that a location or a character exists, which apply needs no more
-// than a list of strings for.
-func (sc *scope) valid(key string, raw jsontext.Value) bool {
-	switch key {
-	case "scene.location":
-		return raw.Kind() == '"'
-	case "scene.present":
-		var ids []string
-		return json.Unmarshal(raw, &ids) == nil
-	}
-	b, _, ok := sc.variable(key)
-	return ok && validValue(b.v, b.values, raw)
+	return State{pl.scope, s}, nil
 }
 
 // A stored state writes U+0000 as U+0001 0, and U+0001 as U+0001 U+0001.

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,135 +16,49 @@ import (
 	"github.com/TroupesAI/troupe-go"
 )
 
-// A document that fails the schema still reads, so later checks see it as
-// written: a value of the wrong type is absent, not zero, and a list holding
-// an item of the wrong type is absent as a whole, so every other item keeps
-// its index. What the model holds is what the document says: an integer may
-// be written with a zero fraction, a part has only the fields its type
-// defines, and ext keeps its bytes as written.
+// A malformed list item must leave every other item at its original
+// index for independent diagnostics (Format 15.3).
 func TestReadStoryModel(t *testing.T) {
-	in := `{"troupe":"0.15","kind":"story","name":5,"tags":["a",5],"ext":{"x.y": [1, 2.0]},
-		"scenarios":[{"id":"s",
-			"entries":[{"id":"e","text":"t","scanDepth":8.0,"chance":"often"}],
+	in := `{"troupe":"0.16","kind":"story","name":5,"tags":["a",5],"ext":{"x.y": [1, 2.0]},
+		"scenarios":[null,{"id":"s",
+			"entries":[{"id":"e","text":"t","priority":8.0,"chance":"often","knownBy":["ghost","player","char"]}],
 			"openings":[{"id":"o","set":{"state.v":1,"state.w":null},
-				"content":[{"text":"hi","src":"x.png"},{"type":"image","src":"https://x.test/a.png","text":"no"}]}]}]}`
-	st, _, err := troupe.ReadStory(strings.NewReader(in))
+				"content":[{"text":"hi","src":"x.png"},{"type":"image","src":"data:image/png;base64,AAAA","text":"no"}]}]}]}`
+	st, ds, err := troupe.ReadStory(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := locations(ds)
+	for _, d := range []string{
+		"SCHEMA /scenarios/0",
+		"UNKNOWN_REFERENCE /scenarios/1/entries/0/knownBy/0",
+		"SCHEMA /scenarios/1/entries/0/knownBy/1",
+		"SCHEMA /scenarios/1/entries/0/knownBy/2",
+	} {
+		if !slices.Contains(got, d) {
+			t.Errorf("missing %s in %v", d, got)
+		}
+	}
 	eight := 8
 	want := &troupe.Story{
-		Troupe: "0.15",
+		Troupe: "0.16",
+		Tags:   []string{"a", ""},
 		Ext:    jsontext.Value(`{"x.y": [1, 2.0]}`),
-		Scenarios: []troupe.Scenario{{
+		Scenarios: []troupe.Scenario{{}, {
 			ID:      "s",
-			Entries: []troupe.Entry{{ID: "e", Text: "t", ScanDepth: &eight}},
+			Entries: []troupe.Entry{{ID: "e", Text: "t", Priority: &eight, KnownBy: troupe.Audience{"ghost", "player", "char"}}},
 			Openings: []troupe.Opening{{
 				ID:  "o",
 				Set: map[string]jsontext.Value{"state.v": jsontext.Value("1")},
 				Content: []troupe.Part{
 					{Text: "hi"},
-					{Type: "image", Src: "https://x.test/a.png"},
+					{Type: "image", Src: "data:image/png;base64,AAAA"},
 				},
 			}},
 		}},
 	}
 	if !reflect.DeepEqual(st, want) {
 		t.Errorf("got  %+v\nwant %+v", st, want)
-	}
-}
-
-// A package's sessions are its files anywhere under sessions/, by path, read
-// only by ReadSessions, and every diagnostic names the file it is in. Its
-// other files, which aren't documents, are listed and open by path, and
-// story.json is kept as written. A session that is UNREADABLE fails the whole
-// package as ReadSessions reads it, which is then reported with that code only
-// (Format 15.2, 15.3).
-func TestReadPackage(t *testing.T) {
-	header := `{"troupe":"0.15","kind":"session","scenario":"s"}` + "\n"
-	message := `{"id":"1","from":"player","content":[{"text":"Hi."}]}`
-	story := `{"troupe":"0.15","kind":"story","mystery":1,"scenarios":[{"id":"s"}]}`
-	files := map[string]string{
-		"story.json":                           story,
-		"sessions/a.troupe-session.jsonl":      header + message,
-		"sessions/old/b.troupe-session.jsonl":  header + `{"id":"1","from":"player","content":[{"text":"Hi."}],"mystery":1}`,
-		"sessions/notes.txt":                   "not a session",
-		"elsewhere/stray.troupe-session.jsonl": "not a session either",
-	}
-	read := func() (*troupe.Package, []troupe.Diagnostic) {
-		var buf bytes.Buffer
-		w := zip.NewWriter(&buf)
-		for name, data := range files {
-			f, err := w.Create(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := f.Write([]byte(data)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := w.Close(); err != nil {
-			t.Fatal(err)
-		}
-		p, diags, err := troupe.ReadPackage(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return p, diags
-	}
-	p, diags := read()
-	if p == nil {
-		t.Fatalf("the package doesn't read: %v", diags)
-	}
-	sessionPaths := []string{"sessions/a.troupe-session.jsonl", "sessions/old/b.troupe-session.jsonl"}
-	if !slices.Equal(p.Sessions, sessionPaths) {
-		t.Errorf("sessions %q", p.Sessions)
-	}
-	storyDiag := troupe.Diagnostic{Code: troupe.CodeUnknownField, File: "story.json", Pointer: "/mystery"}
-	if want := []troupe.Diagnostic{storyDiag}; !reflect.DeepEqual(diags, want) {
-		t.Errorf("diagnostics %+v, want %+v", diags, want)
-	}
-	sessions, diags, err := p.ReadSessions()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := slices.Sorted(maps.Keys(sessions)); !slices.Equal(got, sessionPaths) {
-		t.Errorf("read sessions %q", got)
-	}
-	if want := []troupe.Diagnostic{
-		{Code: troupe.CodeUnknownField, File: "sessions/old/b.troupe-session.jsonl", Line: 2, Message: "1", Pointer: "/mystery"},
-		storyDiag,
-	}; !reflect.DeepEqual(diags, want) {
-		t.Errorf("diagnostics with sessions %+v, want %+v", diags, want)
-	}
-	if string(p.StoryJSON) != story {
-		t.Errorf("story.json %q", p.StoryJSON)
-	}
-	if want := []string{"elsewhere/stray.troupe-session.jsonl", "sessions/notes.txt"}; !slices.Equal(p.Files, want) {
-		t.Errorf("files %q, want %q", p.Files, want)
-	}
-	f, err := p.Open("sessions/notes.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if data, err := io.ReadAll(f); err != nil || string(data) != "not a session" {
-		t.Errorf("notes.txt %q, %v", data, err)
-	}
-	if err := f.Close(); err != nil {
-		t.Error(err)
-	}
-	if _, err := p.Open("missing.png"); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("opening a missing file: %v", err)
-	}
-
-	files["sessions/broken.troupe-session.jsonl"] = header + `{"id":`
-	if p, diags = read(); p == nil || !reflect.DeepEqual(diags, []troupe.Diagnostic{storyDiag}) {
-		t.Fatalf("with a broken session, the story doesn't read: %+v", diags)
-	}
-	if sessions, diags, err := p.ReadSessions(); err != nil || sessions != nil || !reflect.DeepEqual(diags, []troupe.Diagnostic{
-		{Code: troupe.CodeUnreadable, File: "sessions/broken.troupe-session.jsonl", Line: 2, Pointer: "/id"},
-	}) {
-		t.Errorf("with a broken session: %v, %v, diagnostics %+v", sessions != nil, err, diags)
 	}
 }
 
@@ -157,12 +70,17 @@ func TestReadPackageStory(t *testing.T) {
 		want []string
 	}{
 		{
-			`{"troupe":"0.15","kind":"story","mystery":1,"cover":"images/cover.png"}`,
-			[]string{"UNKNOWN_FIELD story.json /mystery"},
+			`{"troupe":"0.16","kind":"story","mystery":1,"cover":"images/cover.png"}`,
+			[]string{"SCHEMA story.json /mystery"},
 		},
 		{
-			`{"troupe":"0.15","kind":"story","characters":[{"id":"kai","name":"Kai","description":"A thief.","avatar":"images/kai.png"}]}`,
+			`{"troupe":"0.16","kind":"story","characters":[{"id":"kai","name":"Kai","description":"A thief.","avatar":"images/kai.png"}]}`,
 			[]string{"UNREADABLE story.json /characters/0/avatar"},
+		},
+		{
+			`{"troupe":"0.16","kind":"story","scenarios":[` + strings.Repeat(`{},`, 100) +
+				`{"openings":[{"content":[{"type":"image","src":"missing.png"}]}]}]}`,
+			[]string{"UNREADABLE story.json /scenarios/100/openings/0/content/0/src"},
 		},
 	} {
 		var buf bytes.Buffer
@@ -205,36 +123,6 @@ func TestReadPackageStory(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: diagnostics %q, want %q", c.doc, got, c.want)
 		}
-	}
-}
-
-// A package's story.json is judged whatever other entries break, so another
-// entry's failure of section 12.3, here two names equal but for case, doesn't
-// hide its version (Format 15.3).
-func TestReadPackageWhole(t *testing.T) {
-	var buf bytes.Buffer
-	w := zip.NewWriter(&buf)
-	for _, name := range []string{"a.txt", "A.txt"} {
-		if _, err := w.Create(name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := w.Create("story.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.Write([]byte(`{"troupe":"0.16","kind":"story"}`)); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	_, diags, err := troupe.ReadPackage(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := compareCodes(diags, []string{"UNREADABLE", "UNSUPPORTED_VERSION"}); err != nil {
-		t.Error(err)
 	}
 }
 
@@ -281,116 +169,85 @@ func TestReadClashes(t *testing.T) {
 	}
 }
 
-// Reading stops at each limit of Format 14 that the conformance suite has no
-// case for, so hostile input can't make it do unbounded work, and a package
-// fails at an entry whose data doesn't match its checksum, which Package.Open
-// and Package.ReadSessions then rely on.
+// The file size alone bounds the message count. The session entry limit
+// counts every addition across branches, including replacements (Format 14).
 func TestReadLimits(t *testing.T) {
-	entries := func(n int) string {
-		es := make([]string, n)
-		for i := range es {
-			es[i] = fmt.Sprintf(`{"id":"e%d","text":""}`, i)
+	t.Parallel()
+	header := `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}` + "\n"
+	root := `{"id":"r","from":"system","set":{"scene.location":"","scene.players":[],"scene.present":[]}}` + "\n"
+	var chat strings.Builder
+	chat.WriteString(header + root)
+	for i := range 100_000 {
+		fmt.Fprintf(&chat, `{"id":"%d","parent":"r","from":"model","content":[{"text":"Hi"}]}`+"\n", i)
+	}
+	if s, ds, err := troupe.ReadSession(strings.NewReader(chat.String())); err != nil || len(ds) != 0 || s.Head() != "99999" {
+		t.Fatalf("over 100,000 messages: %v, %v", ds, err)
+	}
+	chat.Reset()
+	chat.WriteString(header + root)
+	batch := make([]string, 1_000)
+	for i := range batch {
+		batch[i] = fmt.Sprintf(`{"id":"e%d","text":"","knownBy":"everyone"}`, i)
+	}
+	entries := strings.Join(batch, ",")
+	for i := range 100 {
+		fmt.Fprintf(&chat, `{"id":"%d","parent":"r","from":"system","entries":[%s]}`+"\n", i, entries)
+	}
+	fmt.Fprintf(&chat, `{"id":"next","parent":"99","from":"system","entries":[%s]}`, batch[0])
+	if _, ds, err := troupe.ReadSession(strings.NewReader(chat.String())); err != nil || !slices.Equal(locations(ds), []string{"SCHEMA message:next/entries"}) {
+		t.Errorf("100,001 additions: %v, %v", ds, err)
+	}
+}
+
+// Each {} breaks several keywords at one place, which is one failure, so a
+// report stops only once it holds 1,000 lines of them (Format 15.3).
+func TestReadFailureLimit(t *testing.T) {
+	for lines, incomplete := range map[int]bool{1_000: false, 1_001: true} {
+		in := `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}` + strings.Repeat("\n{}", lines)
+		_, ds, err := troupe.ReadSession(strings.NewReader(in))
+		if err != nil || len(ds) != 1_000 {
+			t.Fatalf("%d lines: %d diagnostics, %v", lines, len(ds), err)
 		}
-		return strings.Join(es, ",")
-	}
-	story := func(scenario string) func() ([]troupe.Diagnostic, error) {
-		return func() ([]troupe.Diagnostic, error) {
-			_, d, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story","scenarios":[{"id":"s",` + scenario + `}]}`))
-			return d, err
+		if last := ds[999]; last.Line != 1_001 || last.Incomplete != incomplete || ds[998].Incomplete {
+			t.Errorf("%d lines: last diagnostic %+v, want incomplete %v", lines, last, incomplete)
 		}
 	}
-	session := func(lines ...string) func() ([]troupe.Diagnostic, error) {
-		return func() ([]troupe.Diagnostic, error) {
-			header := `{"troupe":"0.15","kind":"session","scenario":"s"}`
-			_, d, err := troupe.ReadSession(strings.NewReader(header + "\n" + strings.Join(lines, "\n")))
-			return d, err
-		}
-	}
-	messages := make([]string, 100_001)
-	for i := range messages {
-		messages[i] = fmt.Sprintf(`{"id":"m%d","from":"player","content":[{"text":""}]}`, i)
-	}
-	characters := make([]string, 257)
-	for i := range characters {
-		characters[i] = fmt.Sprintf(`{"id":"c%d","name":"C","description":""}`, i)
-	}
-	variables := make([]string, 1001)
-	for i := range variables {
-		variables[i] = fmt.Sprintf(`{"id":"v%d","type":"bool","description":"d"}`, i)
-	}
-	root := `{"id":"r","from":"player","content":[{"text":""}]}`
+}
+
+// The conformance fixtures cannot exercise sizes beyond their own file limit.
+func TestReadFileLimits(t *testing.T) {
 	tests := []struct {
-		name       string
-		read       func() ([]troupe.Diagnostic, error)
-		unreadable bool
+		name string
+		read func() ([]troupe.Diagnostic, error)
 	}{
 		{"a story over 32 MiB", func() ([]troupe.Diagnostic, error) {
-			_, d, err := troupe.ReadStory(io.MultiReader(strings.NewReader(`{"troupe":"0.15","kind":"story"}`), spaces{}))
+			_, d, err := troupe.ReadStory(io.MultiReader(strings.NewReader(`{"troupe":"0.16","kind":"story"}`), spaces{}))
 			return d, err
-		}, true},
-		// Past its header, a session of another version is judged only by
-		// its size, and one over it is UNREADABLE alone (Format 15.3).
-		{"100,001 lines, one empty, after a header of another version", func() ([]troupe.Diagnostic, error) {
-			lines := append([]string{`{"troupe":"0.16","kind":"session"}`, ""}, messages[1:]...)
-			_, d, err := troupe.ReadSession(strings.NewReader(strings.Join(lines, "\n")))
-			return d, err
-		}, false},
+		}},
 		{"a session of another version over 256 MiB", func() ([]troupe.Diagnostic, error) {
-			_, d, err := troupe.ReadSession(io.MultiReader(strings.NewReader(`{"troupe":"0.16","kind":"session"}`+"\n"), blankLines{}))
+			_, d, err := troupe.ReadSession(io.MultiReader(strings.NewReader(`{"troupe":"0.17","kind":"session"}`+"\n"), spaces{}))
 			return d, err
-		}, true},
-		{"10,000 entries", story(`"entries":[` + entries(10_000) + `]`), false},
-		{"10,001 entries", story(`"entries":[` + entries(10_001) + `]`), true},
-		{"1,001 variables", story(`"variables":[` + strings.Join(variables, ",") + `]`), true},
-		{"a text over 1 MiB", story(`"entries":[{"id":"e","text":"` + strings.Repeat("a", 1<<20+1) + `"}]`), true},
-		{"256 members of a scenario's cast", story(`"cast":[` + strings.Repeat(`{},`, 255) + `{}]`), false},
-		{"257 members of a scenario's cast", story(`"cast":[` + strings.Repeat(`{},`, 256) + `{}]`), true},
-		{"257 characters a session adds", func() ([]troupe.Diagnostic, error) {
-			header := `{"troupe":"0.15","kind":"session","scenario":"s","characters":[` + strings.Join(characters, ",") + `]}`
-			_, d, err := troupe.ReadSession(strings.NewReader(header))
+		}},
+		{"an archive over 544 MiB", func() ([]troupe.Diagnostic, error) {
+			_, d, err := troupe.ReadPackage(failing{errors.New("read oversized archive")}, 544<<20+1)
 			return d, err
-		}, true},
-		// A limit counts the document as written, items of the wrong type
-		// included (Format 15.3).
-		{"257 characters a session adds, one not an object", func() ([]troupe.Diagnostic, error) {
-			header := `{"troupe":"0.15","kind":"session","scenario":"s","characters":[` + strings.Join(characters[1:], ",") + `,5]}`
-			_, d, err := troupe.ReadSession(strings.NewReader(header))
-			return d, err
-		}, true},
-		{"100,001 messages", session(messages...), true},
-		{"10,001 session entries on a path", session(
-			root,
-			`{"id":"a","parent":"r","from":"player","content":[{"text":""}],"entries":[`+entries(6000)+`]}`,
-			`{"id":"b","parent":"a","from":"player","content":[{"text":""}],"entries":[`+strings.ReplaceAll(entries(4001), `"e`, `"f`)+`]}`,
-		), true},
-		// A message without an ID fails the schema, but roots stay roots.
-		{"10,000 session entries on each root, one root without an ID", session(
-			`{"from":"player","content":[{"text":""}],"entries":[`+entries(6000)+`]}`,
-			`{"id":"b","from":"player","content":[{"text":""}],"entries":[`+strings.ReplaceAll(entries(4001), `"e`, `"f`)+`]}`,
-		), false},
-		{"10,000 session entries on each branch", session(
-			root,
-			`{"id":"a","parent":"r","from":"player","content":[{"text":""}],"entries":[`+entries(6000)+`]}`,
-			`{"id":"b","parent":"r","from":"player","content":[{"text":""}],"entries":[`+strings.ReplaceAll(entries(6000), `"e`, `"f`)+`]}`,
-			// The latest entry per ID counts once.
-			`{"id":"c","parent":"b","from":"player","content":[{"text":""}],"entries":[`+strings.ReplaceAll(entries(4000), `"e`, `"f`)+`]}`,
-		), false},
+		}},
 		{"10,001 ZIP entries", pkg(func(w *zip.Writer) {
 			for i := range 10_001 {
 				if _, err := w.Create(fmt.Sprintf("f%d", i)); err != nil {
 					panic(err)
 				}
 			}
-		}), true},
+		})},
 		{"an unpacked size over 512 MiB", pkg(func(w *zip.Writer) {
 			h := &zip.FileHeader{Name: "big", Method: zip.Store, UncompressedSize64: 512<<20 + 1}
 			if _, err := w.CreateRaw(h); err != nil {
 				panic(err)
 			}
-		}), true},
-		{"a session whose data doesn't match its checksum", pkg(func(w *zip.Writer) {
-			data := `{"troupe":"0.15","kind":"session","scenario":"s"}`
-			h := &zip.FileHeader{Name: "sessions/a.troupe-session.jsonl", Method: zip.Store, CRC32: 1, CompressedSize64: uint64(len(data)), UncompressedSize64: uint64(len(data))}
+		})},
+		{"a file of nonzero CRC marked with zero", pkg(func(w *zip.Writer) {
+			data := `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}`
+			h := &zip.FileHeader{Name: "session.jsonl", Method: zip.Store, CRC32: 0, CompressedSize64: uint64(len(data)), UncompressedSize64: uint64(len(data))}
 			f, err := w.CreateRaw(h)
 			if err != nil {
 				panic(err)
@@ -398,7 +255,7 @@ func TestReadLimits(t *testing.T) {
 			if _, err := f.Write([]byte(data)); err != nil {
 				panic(err)
 			}
-		}), true},
+		})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -406,7 +263,7 @@ func TestReadLimits(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if unreadable := len(diags) > 0 && diags[0].Code == troupe.CodeUnreadable; unreadable != tt.unreadable || len(diags) > 1 {
+			if len(diags) != 1 || diags[0].Code != troupe.CodeUnreadable {
 				t.Errorf("diagnostics %q", locations(diags))
 			}
 		})
@@ -419,7 +276,7 @@ func TestReadErrors(t *testing.T) {
 	if _, _, err := troupe.ReadStory(io.MultiReader(strings.NewReader("{"), failing{fail})); !errors.Is(err, fail) {
 		t.Errorf("ReadStory: %v", err)
 	}
-	if _, _, err := troupe.ReadSession(failing{fail}); !errors.Is(err, fail) {
+	if _, _, err := troupe.ReadSession(io.MultiReader(strings.NewReader("{"), failing{fail})); !errors.Is(err, fail) {
 		t.Errorf("ReadSession: %v", err)
 	}
 	if _, _, err := troupe.ReadPackage(failing{fail}, 100); !errors.Is(err, fail) {
@@ -428,8 +285,8 @@ func TestReadErrors(t *testing.T) {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	for name, data := range map[string]string{
-		"story.json":                      `{"troupe":"0.15","kind":"story"}`,
-		"sessions/a.troupe-session.jsonl": `{"troupe":"0.15","kind":"session","scenario":"s"}`,
+		"story.json":    `{"troupe":"0.16","kind":"story"}`,
+		"session.jsonl": `{"troupe":"0.16","kind":"session","id":"chat","scenario":"s"}`,
 	} {
 		f, err := w.Create(name)
 		if err != nil {
@@ -448,8 +305,11 @@ func TestReadErrors(t *testing.T) {
 		t.Fatal(err, diags)
 	}
 	r.err = fail
-	if _, _, err := p.ReadSessions(); !errors.Is(err, fail) {
-		t.Errorf("ReadSessions: %v", err)
+	if _, _, err := p.ReadSession(); !errors.Is(err, fail) {
+		t.Errorf("Package.ReadSession: %v", err)
+	}
+	if _, err := p.Open("no-file"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing file: %v", err)
 	}
 }
 
@@ -470,7 +330,7 @@ func pkg(write func(*zip.Writer)) func() ([]troupe.Diagnostic, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := f.Write([]byte(`{"troupe":"0.15","kind":"story"}`)); err != nil {
+		if _, err := f.Write([]byte(`{"troupe":"0.16","kind":"story"}`)); err != nil {
 			return nil, err
 		}
 		write(w)
@@ -480,16 +340,6 @@ func pkg(write func(*zip.Writer)) func() ([]troupe.Diagnostic, error) {
 		_, d, err := troupe.ReadPackage(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 		return d, err
 	}
-}
-
-// blankLines is endless lines of spaces, which no session of this version
-// holds.
-type blankLines struct{}
-
-func (blankLines) Read(p []byte) (int, error) {
-	n, _ := spaces{}.Read(p)
-	p[n-1] = '\n'
-	return n, nil
 }
 
 // spaces is endless JSON whitespace.
@@ -544,7 +394,7 @@ func TestReadImageData(t *testing.T) {
 		{"data:image/svg+xml;base64,AAAA", false},
 		{"xdata:image/png;base64,AAAA", false},
 	} {
-		_, diags, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story","cover":"` + c.uri + `"}`))
+		_, diags, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","cover":"` + c.uri + `"}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -569,7 +419,7 @@ func TestReadNoncharacters(t *testing.T) {
 		{"\U0001fffe", false},
 		{"\U0010ffff", false},
 	} {
-		st, _, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.15","kind":"story","name":"` + c.name + `"}`))
+		st, _, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","name":"` + c.name + `"}`))
 		if err != nil {
 			t.Fatal(err)
 		}

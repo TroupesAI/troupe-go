@@ -3,50 +3,38 @@ package troupe
 import (
 	"errors"
 	"iter"
-	"maps"
 	"slices"
-	"strings"
 )
 
-// Play is a story's scenario as a session plays it, or played on its own.
-// The states it gives are its own: a method that takes a State takes one this
-// play gave. Every method about a message other than StateAt takes the state
-// before it first, so a caller always passes the parent's state.
+// Play is one scenario as played in a session or on its own. Methods that
+// take a State take one this play gave. To apply a message, pass its parent's
+// state, or Initial for a root.
 type Play struct {
 	scope    *scope
 	messages []Message
-	index    map[string]int // each message ID's first line, as an index into messages
+	index    map[string]int
 	initial  *state
-	conditions
 }
 
-// NewPlay returns the play of session s, played with story st. Without s, it
-// returns the play of st's first scenario on its own, as NewScenarioPlay
-// does. A session without messages, such as one read from its header alone,
-// serves to compute states with Apply.
+// NewPlay returns a play of s with st. The session can stand alone when st
+// is nil or its scenario is missing (Format 11.6). With no session, NewPlay
+// uses the story's first scenario and fails if there is none.
 //
-// It fails when st has no scenario, or s's scenario isn't one of st's. st and
-// s are documents that conform; the results for others are only bounded,
-// since the spec gives them no meaning (Format 15.1).
+// Documents must conform for results to have a defined meaning (Format 15.1).
 func NewPlay(st *Story, s *Session) (*Play, error) {
+	if st == nil {
+		st = &Story{}
+	}
 	if s == nil {
 		if len(st.Scenarios) == 0 {
 			return nil, errors.New("troupe: the story has no scenario")
 		}
 		return newPlay(newScope(st, nil, 0), nil), nil
 	}
-	i := scenarioIndex(st, s.Header.Scenario)
-	if i < 0 {
-		return nil, errors.New("troupe: the session's scenario isn't in the story")
-	}
-	return newPlay(newScope(st, s, i), s.Messages), nil
+	return newPlay(newScope(st, s, scenarioIndex(st, s.Header.Scenario)), s.Messages), nil
 }
 
-// NewScenarioPlay returns the play of st's scenario with the ID scenario,
-// played on its own: its seats are unfilled, so it has no players
-// (conformance README section 2). It is the scenario as a person starting a
-// session sees it, before choosing whom to play.
-//
+// NewScenarioPlay returns a play of the named scenario without a session.
 // It fails when st has no such scenario.
 func NewScenarioPlay(st *Story, scenario string) (*Play, error) {
 	i := scenarioIndex(st, scenario)
@@ -56,115 +44,74 @@ func NewScenarioPlay(st *Story, scenario string) (*Play, error) {
 	return newPlay(newScope(st, nil, i), nil), nil
 }
 
-// newPlay returns the play of sc, with a session's messages.
 func newPlay(sc *scope, messages []Message) *Play {
-	pl := &Play{scope: sc, messages: messages, index: map[string]int{}, initial: sc.initial()}
-	for j, m := range messages {
-		if _, ok := pl.index[m.ID]; !ok {
-			pl.index[m.ID] = j
+	pl := &Play{scope: sc, messages: messages, index: make(map[string]int, len(messages)), initial: sc.initial()}
+	// Index only definitions that can be dropped. Retaining arbitrary
+	// references in each state would let a session with no entries fill
+	// memory with drops of missing ones (Format 11.3, 11.6).
+	sc.entryRefs = map[string]bool{}
+	add := func(owner string, entries []Entry) {
+		for i := range entries {
+			sc.entryRefs[owner+"/"+entries[i].ID] = true
+		}
+	}
+	add("scenarios/"+sc.scenario.ID, sc.scenario.Entries)
+	for _, w := range sc.worlds {
+		add("worlds/"+w.ID, w.Entries)
+	}
+	for _, c := range sc.all.characters {
+		add("characters/"+c.ID, c.Entries)
+	}
+	for j := range messages {
+		id := messages[j].ID
+		if _, ok := pl.index[id]; !ok && id != "" {
+			pl.index[id] = j
 		}
 	}
 	return pl
 }
 
-// Initial returns the state before any message (Format 8.6).
+// Initial returns the starting state with no players (Format 8.6).
 func (pl *Play) Initial() State {
 	return State{pl.scope, pl.initial}
 }
 
-// Apply returns the state after a message, given the state of this play
-// before it: its parent's, or the initial state for a root. That is the state
-// after the message's changes (Format 8.6), with what else depends on the
-// path, such as the rounds so far, the player's character {{player}} means,
-// the session entries in use, the rounds entries were recorded as activated
-// in and who has been present (Format 6.1, 7.2, 9, 10.1, 11.3). Applying the
-// messages of a path in turn gives the state at its last, so a caller that
-// keeps each message's state never replays a path.
+// Apply returns the state after m on its path, leaving before unchanged.
+// Applying each message to its parent's state gives the same result as
+// StateAt without replaying the path (Format 8.6).
 func (pl *Play) Apply(before State, m *Message) State {
 	s := before.s.clone()
-	pl.apply(s, m, map[string]bool{})
+	pl.apply(s, m, &ownership{})
 	return State{pl.scope, s}
 }
 
-// apply updates s in place. Reusing owned while advancing s along a path
-// lets scope.apply copy each keyed map at most once.
-func (pl *Play) apply(s *state, m *Message, owned map[string]bool) {
-	for _, c := range m.Changes {
-		pl.scope.apply(s, c.Set, nil, owned)
-	}
-	for _, id := range s.present {
-		if !slices.Contains(s.appeared, id) {
-			// Clipped: states cloned from one parent share this array.
-			s.appeared = append(slices.Clip(s.appeared), id)
-		}
-	}
-	if m.Parent == "" {
-		s.opening = m.Opening
-	}
-	s.parentAt, s.at = s.at, m.At
-	if m.From == "player" {
-		// Each player message starts a round. Its first speaker, if any,
-		// becomes {{player}} (Format 9, 11.1).
-		s.round++
-		if i := slices.IndexFunc(m.Content, func(p Part) bool { return p.Speaker != "" }); i >= 0 {
-			s.player = m.Content[i].Speaker
-		}
-	}
-	if len(m.Entries) > 0 {
-		// Replaced, not changed in place, as values are.
-		s.entries = slices.Clone(s.entries)
-		for _, e := range m.Entries {
-			s.addEntry(e)
-		}
-	}
-	if len(m.Activated) > 0 {
-		// A message can record an entry it removes. Timing follows the
-		// reference if the entry returns (Format 7.2, 11.4).
-		activated := make(map[string]int, len(s.activated)+len(m.Activated))
-		maps.Copy(activated, s.activated)
-		for _, ref := range m.Activated {
-			activated[ref] = s.round
-		}
-		s.activated = activated
-	}
-}
-
-// addEntry adds a session entry: a later entry with an ID replaces the
-// earlier, and one that is disabled removes it (Format 11.3).
-func (s *state) addEntry(e Entry) {
-	i := slices.IndexFunc(s.entries, func(x Entry) bool { return x.ID == e.ID })
-	switch {
-	case i < 0 && !e.Disabled:
-		s.entries = append(s.entries, e)
-	case i >= 0 && e.Disabled:
-		s.entries = slices.Delete(s.entries, i, i+1)
-	case i >= 0:
-		s.entries[i] = e
-	}
-}
-
 // StateAt returns the state at the session's message with the ID id, after
-// its changes: those of every message on the path from its root, in order
-// (Format 8.6).
+// the writes on its path including that message (Format 8.6).
 func (pl *Play) StateAt(id string) (State, error) {
 	i, ok := pl.index[id]
 	if !ok {
 		return State{}, errors.New("troupe: no message " + id)
 	}
-	var path []int
+	// Most parents are on the previous line. Keep one slice for each
+	// contiguous stretch, so a long linear chat needs no path-sized stack.
+	var path [][]Message
 	for {
-		path = append(path, i)
+		end := i + 1
+		for i > 0 && pl.messages[i].Parent != "" && pl.messages[i].Parent == pl.messages[i-1].ID {
+			i--
+		}
+		path = append(path, pl.messages[i:end])
 		parent, ok := pl.index[pl.messages[i].Parent]
-		// A parent is on an earlier line (Format 11.1); any other makes a
-		// root.
 		if !ok || parent >= i {
 			break
 		}
 		i = parent
 	}
-	s, owned := pl.initial.clone(), map[string]bool{}
-	for _, i := range slices.Backward(path) {
-		pl.apply(s, &pl.messages[i], owned)
+	s, owned := pl.initial.clone(), &ownership{}
+	for _, run := range slices.Backward(path) {
+		for i := range run {
+			pl.apply(s, &run[i], owned)
+		}
 	}
 	return State{pl.scope, s}, nil
 }
@@ -176,11 +123,10 @@ type State struct {
 	s     *state
 }
 
-// Get returns the value at key, a state key (Format 8.5): "scene.location",
-// "scene.present", a variable's full name, or a keyed variable's full name and
-// one of its keys, such as "state.trust.kai". The value is a bool, an int64, a
-// string, or a []string for a set and for scene.present. It reports false when
-// the state holds nothing at key, as for a key a "*" map doesn't have.
+// Get returns the value at a state key (Format 8.5) and whether the key is
+// in use. Values are bool, int64, string, []string for sets and scene lists,
+// and map[string]any for whole inventories. A "cast" key includes the member
+// ID, as in "state.trust.kai".
 func (s State) Get(key string) (any, bool) {
 	if s.s == nil {
 		return nil, false
@@ -190,84 +136,82 @@ func (s State) Get(key string) (any, bool) {
 		return s.s.location, true
 	case "scene.present":
 		return slices.Clone(s.s.present), true
+	case "scene.players":
+		return slices.Clone(s.s.players), true
 	}
-	if x, ok := s.s.values[key]; ok {
-		if _, keyed := x.(map[string]any); !keyed {
-			return copyValue(x), true
-		}
-		return nil, false
-	}
-	name, k, ok := strings.CutLast(key, ".")
+	b, k, ok := s.variable(key)
 	if !ok {
 		return nil, false
 	}
-	m, ok := s.s.values[name].(map[string]any)
-	if !ok {
-		return nil, false
-	}
-	x, ok := m[k]
-	return copyValue(x), ok
+	return copyValue(s.s.value(b, k)), true
 }
 
-// All yields every state key the state holds, with its value as Get gives
-// it: scene.location and scene.present, then each variable in use, the
-// scenario's, its worlds' and its characters', with a keyed variable's keys
-// in their order: the cast's, the list's, or for a "*" map, those it holds,
-// in code point order (Format 8.3).
+// All yields each state key in use, with its value as Get gives it. It visits
+// the scene, scenario, worlds and characters in order, with each "cast"
+// variable's keys in cast order.
 func (s State) All() iter.Seq2[StateKey, any] {
 	return func(yield func(StateKey, any) bool) {
 		if s.s == nil {
 			return
 		}
-		if !yield(StateKey{Name: "scene.location"}, s.s.location) || !yield(StateKey{Name: "scene.present"}, slices.Clone(s.s.present)) {
-			return
+		for _, key := range []string{"scene.location", "scene.present", "scene.players"} {
+			x, _ := s.Get(key)
+			if !yield(StateKey{Name: key}, x) {
+				return
+			}
 		}
 		for _, b := range s.scope.bindings {
-			x := s.s.values[b.name]
-			m, keyed := x.(map[string]any)
-			if !keyed {
-				if !yield(StateKey{Name: b.name, Variable: b.v, Owner: b.owner}, copyValue(x)) {
-					return
-				}
-				continue
-			}
-			keys := s.scope.keys(b.v)
-			if b.v.Per.Any {
-				keys = slices.Sorted(maps.Keys(m))
-			}
-			for _, k := range keys {
-				if !yield(StateKey{Name: b.name + "." + k, Key: k, Variable: b.v, Owner: b.owner}, copyValue(m[k])) {
-					return
-				}
+			if s.s.inUse(s.scope, b) && !b.keys(s.s.cast, func(k StateKey) bool {
+				return yield(k, copyValue(s.s.value(b, k.Key)))
+			}) {
+				return
 			}
 		}
 	}
 }
 
-// Within returns the scene's location, then its ancestors, innermost first,
-// as scene.within lists them (Format 8.5, 10.1): locations of the story or
-// session, whether or not their worlds are in use. There are none when the
-// scene has no location.
+// Within returns the scene's location and its ancestors, innermost first,
+// stopping before any unknown location or repeated ID (Format 10.1).
 func (s State) Within() []*Location {
-	if s.s == nil {
-		return nil
-	}
-	locations := s.scope.all.locations
 	var out []*Location
-	// A chain holds each location once, so the count cuts short only the walk
-	// of a cycle, which fails Check. Searching the chain for each parent
-	// would end it too, but is quadratic in the chain's length, which Format
-	// 14 doesn't bound.
-	for l := locations[s.s.location]; l != nil && len(out) < len(locations); l = locations[l.Parent] {
-		out = append(out, l)
+	for _, id := range s.within() {
+		if l := s.scope.all.locations[id]; l != nil {
+			out = append(out, l)
+		}
 	}
 	return out
 }
 
-// copyValue returns x, with a set copied, so callers can't change the state.
+// A header can close a cycle with a story's locations even though neither
+// document has one. scene.within includes a final unknown ID (Format 10.1).
+func (s State) within() []string {
+	if s.s == nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for id := s.s.location; id != "" && !seen[id]; {
+		seen[id] = true
+		out = append(out, id)
+		l := s.scope.all.locations[id]
+		if l == nil {
+			break
+		}
+		id = l.Parent
+	}
+	return out
+}
+
 func copyValue(x any) any {
-	if s, ok := x.([]string); ok {
-		return slices.Clone(s)
+	switch v := x.(type) {
+	case []string:
+		return slices.Clone(v)
+	case map[string]any:
+		m := make(map[string]any, len(v))
+		for k, y := range v {
+			m[k] = copyValue(y)
+		}
+		return m
 	}
 	return x
 }

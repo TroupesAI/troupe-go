@@ -1,38 +1,66 @@
 {
-  "description": "Format Appendix B.1: valid; each opening played starts a root, and 'Shore leave' has no content, so its root is a records-only system message; neither opening has set, so neither root records a change (Format 6.3, 11.1, 11.4)",
+  "description": "The shore opening leaves the first scene to the model. Everyone can learn about the ship, while Mira keeps her secrets (Format Appendix B.1, 7.4, 11.1).",
   "storyFile": "../../../examples/mira.troupe.json",
   "session": {
     "header": {
       "kind": "session",
+      "id": "x1",
       "scenario": "kestrel",
       "characters": [
         {
           "id": "you",
-          "name": "You",
-          "description": "The player."
+          "name": "Pat",
+          "description": "Pat."
         }
-      ],
-      "players": [
-        "you"
       ]
     },
     "messages": [
       {
         "id": "1",
-        "opening": "docked",
+        "from": "system",
+        "opening": "shore_leave",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "mira"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
+      },
+      {
+        "id": "2",
         "from": "system",
         "content": [
           {
             "speaker": "mira",
             "text": "*She doesn't look up from the reactor.* If you're here about the noise, it's supposed to sound like that."
           }
-        ]
+        ],
+        "opening": "docked",
+        "set": {
+          "scene.location": "",
+          "scene.present": [
+            "you",
+            "mira"
+          ],
+          "scene.players": [
+            "you"
+          ]
+        }
       },
       {
-        "id": "4",
-        "opening": "shore_leave",
-        "from": "system",
-        "content": []
+        "id": "3",
+        "parent": "2",
+        "from": "player",
+        "char": "you",
+        "content": [
+          {
+            "text": "Nice ship. Any word from Juna?"
+          }
+        ]
       }
     ]
   },
@@ -44,39 +72,48 @@
       }
     },
     {
-      "type": "state",
-      "name": "the whole cast is present from the start",
+      "type": "active",
+      "name": "the first message of shore leave",
+      "for": "mira",
       "at": "1",
-      "expect": {
-        "scene.present": [
-          "you",
-          "mira"
-        ],
-        "scene.location": ""
-      }
+      "expect": [
+        "characters/mira/debt",
+        "characters/mira/style",
+        "scenarios/kestrel/shore"
+      ]
     },
     {
-      "type": "state",
-      "at": "4",
-      "expect": {
-        "scene.present": [
-          "you",
-          "mira"
-        ]
-      }
+      "type": "active",
+      "name": "for Mira",
+      "for": "mira",
+      "at": "3",
+      "expect": [
+        "characters/mira/debt",
+        "characters/mira/ship",
+        "characters/mira/sister",
+        "characters/mira/style"
+      ]
     },
     {
-      "type": "cel",
-      "name": "the shore entry's condition holds at the records-only root",
-      "at": "4",
+      "type": "active",
+      "name": "for the player's character",
+      "for": "you",
+      "at": "3",
+      "expect": [
+        "characters/mira/ship"
+      ]
+    },
+    {
+      "type": "condition",
+      "at": "1",
       "expr": "opening == 'shore_leave' && round == 0",
       "expect": true
     },
     {
-      "type": "cel",
-      "at": "1",
-      "expr": "opening == 'shore_leave'",
-      "expect": false
+      "type": "condition",
+      "at": "3",
+      "expr": "opening == 'docked' && round == 1",
+      "expect": true
     }
   ]
 }

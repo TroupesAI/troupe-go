@@ -1,0 +1,156 @@
+{
+  "description": "From 1.0, unknown fields are tolerated only in newer minors. Edits keep them and use the higher version. New meanings the reader cannot check fail the whole document (Format 13, 15.3).",
+  "tests": [
+    {
+      "type": "parse",
+      "name": "upgrade an older minor on save",
+      "reader": "1.1",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.0\",\"kind\":\"story\",\"name\":\"Old\"}",
+      "expect": {
+        "codes": [],
+        "rewrite": true
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a misspelled audience at the reader's version",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.0\",\"kind\":\"story\",\"scenarios\":[{\"id\":\"s\",\"entries\":[{\"id\":\"secret\",\"text\":\"A secret.\",\"knownby\":[\"you\"]}]}]}",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an unknown field in an older minor",
+      "reader": "1.1",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.0\",\"kind\":\"story\",\"mystery\":true}",
+      "expect": {
+        "codes": [
+          "SCHEMA"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a newer version alone needs no upgrade",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"story\"}",
+      "expect": {
+        "codes": []
+      }
+    },
+    {
+      "type": "parse",
+      "name": "compare minor numbers as integers and preserve unfamiliar fields on retained objects",
+      "reader": "1.9",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.10\",\"kind\":\"story\",\"annotation\":{\"x\":null},\"characters\":[{\"id\":\"ann\",\"name\":\"Ann\",\"description\":\"{{future}}\",\"annotation\":{\"x\":[true,3]},\"ext\":{\"org.example.notes\":\"keep\"}}]}",
+      "expect": {
+        "codes": [],
+        "rewrite": true
+      }
+    },
+    {
+      "type": "parse",
+      "name": "retain unknown fields in the header, message and part",
+      "reader": "1.0",
+      "kind": "session",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"session\",\"scenario\":\"s\",\"id\":\"chat\",\"annotation\":\"hello\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"annotation\":1,\"content\":[{\"text\":\"One\",\"annotation\":\"a\"},{\"text\":\"Two\",\"annotation\":\"b\",\"ext\":{\"org.example.notes\":[1,null]}}]}",
+      "expect": {
+        "codes": [],
+        "rewrite": true
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a new part type, even if it carries text",
+      "reader": "1.0",
+      "kind": "session",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"session\",\"scenario\":\"s\",\"id\":\"chat\",\"annotation\":\"hello\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"type\":\"map\",\"text\":\"x\"}]}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_OR_INVALID"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a field known on another part variant",
+      "reader": "1.0",
+      "kind": "session",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"session\",\"scenario\":\"s\",\"id\":\"chat\",\"annotation\":\"hello\"}\n{\"id\":\"1\",\"from\":\"system\",\"set\":{\"scene.location\":\"\",\"scene.present\":[],\"scene.players\":[]},\"content\":[{\"type\":\"text\",\"text\":\"x\",\"alt\":\"x\"}]}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_OR_INVALID"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a new condition",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"story\",\"scenarios\":[{\"id\":\"s\",\"entries\":[{\"id\":\"secret\",\"text\":\"A secret.\",\"when\":\"near(\\\"hall\\\")\"}]}]}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_OR_INVALID"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an unknown variable type",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"story\",\"scenarios\":[{\"id\":\"s\",\"variables\":[{\"id\":\"gold\",\"type\":\"currency\",\"description\":\"d\"}]}]}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_OR_INVALID"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a newer file may also just be broken",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"story\",\"scenarios\":[{\"id\":\"s\",\"entries\":[{\"id\":\"secret\",\"text\":\"A secret.\",\"chance\":101,\"annotation\":true}]}]}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_OR_INVALID"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "an unknown opening key still needs a declaration",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"1.1\",\"kind\":\"story\",\"scenarios\":[{\"id\":\"s\",\"openings\":[{\"id\":\"o\",\"set\":{\"state.missing\":true}}]}]}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_OR_INVALID"
+        ]
+      }
+    },
+    {
+      "type": "parse",
+      "name": "a different major",
+      "reader": "1.0",
+      "kind": "story",
+      "text": "{\"troupe\":\"2.0\",\"kind\":\"story\"}",
+      "expect": {
+        "codes": [
+          "UNSUPPORTED_VERSION"
+        ]
+      }
+    }
+  ]
+}

@@ -3,13 +3,14 @@ package troupe_test
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
+	"io"
 	"io/fs"
-	"math/rand/v2"
+	"maps"
 	"os"
 	"path"
 	"reflect"
@@ -43,20 +44,23 @@ type test struct {
 	Name   string         `json:"name"`
 	Expect jsontext.Value `json:"expect"`
 
-	// state, macro and cel
-	At     string   `json:"at"`
-	Absent []string `json:"absent"`
-
-	// cel
-	Expr      string `json:"expr"`
-	Self      string `json:"self"`
-	ScanDepth *int   `json:"scanDepth"`
-
-	// macro, and char for cel
-	Text     string `json:"text"`
-	Char     string `json:"char"`
-	Owner    string `json:"owner"`
-	Narrator bool   `json:"narrator"`
+	At        string                    `json:"at"`
+	Absent    []string                  `json:"absent"`
+	Expr      string                    `json:"expr"`
+	Self      string                    `json:"self"`
+	Text      string                    `json:"text"`
+	Char      string                    `json:"char"`
+	Owner     string                    `json:"owner"`
+	Notes     string                    `json:"notes"`
+	For       string                    `json:"for"`
+	Retrieved []string                  `json:"retrieved"`
+	Draws     jsontext.Value            `json:"draws"`
+	Opening   string                    `json:"opening"`
+	Players   []string                  `json:"players"`
+	Set       map[string]jsontext.Value `json:"set"`
+	Character string                    `json:"character"`
+	Field     string                    `json:"field"`
+	Reader    string                    `json:"reader"`
 
 	// knows, and macro, whose part is an object of message and index
 	Message string         `json:"message"`
@@ -91,58 +95,18 @@ func TestConformance(t *testing.T) {
 			if err := json.Unmarshal(data, &c); err != nil {
 				t.Fatal(err)
 			}
+			var draws troupe.Draws
 			for i, tc := range c.Tests {
 				test := strconv.Itoa(i)
 				if tc.Name != "" {
 					test += " " + tc.Name
 				}
 				t.Run(test, func(t *testing.T) {
-					expect, err := decodeExpect(tc)
-					if err != nil {
-						t.Fatalf("suite error: %v", err)
-					}
-					if err := run(&c, tc, expect); err != nil {
-						t.Error(err)
-					}
+					run(t, &c, tc, &draws)
 				})
 			}
 		})
 	}
-}
-
-// decodeExpect decodes a test's expect, failing on fields the conformance
-// README doesn't define for its type (section 3).
-func decodeExpect(tc test) (any, error) {
-	var expect any
-	switch tc.Type {
-	case "state":
-		expect = new(map[string]jsontext.Value)
-	case "macro":
-		expect = new(string)
-	case "cel":
-		if tc.Expect.Kind() == '{' {
-			expect = new(celError)
-		} else {
-			expect = new(bool)
-		}
-	case "check":
-		expect = new(checkExpect)
-	case "knows":
-		expect = new([]string)
-	case "parse":
-		expect = new(codesExpect)
-	default:
-		return nil, fmt.Errorf("unknown test type %q", tc.Type)
-	}
-	return expect, json.Unmarshal(tc.Expect, expect, json.RejectUnknownMembers(true))
-}
-
-type celError struct {
-	CheckError bool `json:"checkError"`
-}
-
-type codesExpect struct {
-	Codes []string `json:"codes"`
 }
 
 type checkExpect struct {
@@ -151,224 +115,455 @@ type checkExpect struct {
 		Code string `json:"code"`
 		At   string `json:"at"`
 	} `json:"includes"`
+	Package   string              `json:"package"`
+	Documents map[string][]string `json:"documents"`
+	Rewrite   bool                `json:"rewrite"`
+	Failures  int                 `json:"failures"`
 }
 
-// run performs a test's operation and compares the result with its expect
-// (conformance README section 3).
-func run(c *testCase, tc test, expect any) error {
-	switch tc.Type {
-	case "parse":
-		return runParse(tc, expect.(*codesExpect))
-	case "check":
-		return runCheck(c, expect.(*checkExpect))
-	case "state":
-		return runState(c, tc, *expect.(*map[string]jsontext.Value))
-	case "knows":
-		return runKnows(c, tc, *expect.(*[]string))
-	case "macro":
-		return runMacro(c, tc, *expect.(*string))
-	case "cel":
-		return runCel(c, tc, expect)
+func decodeFixture(t *testing.T, raw jsontext.Value, v any) {
+	t.Helper()
+	if err := json.Unmarshal(raw, v, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
 	}
-	return fmt.Errorf("%s tests: %w", tc.Type, errors.ErrUnsupported)
 }
 
-// runParse reads the input as a session reader (Format 15.2), so tests marked
-// "level": "session" run too (conformance README section 3.6).
-func runParse(tc test, expect *codesExpect) error {
-	input := []byte(tc.Text)
-	if tc.Base64 != "" {
-		var err error
-		if input, err = base64.StdEncoding.DecodeString(tc.Base64); err != nil {
-			return err
-		}
+func run(t *testing.T, c *testCase, tc test, draws *troupe.Draws) {
+	t.Helper()
+	if tc.Type == "parse" {
+		runParse(t, tc)
+		return
 	}
-	var diags []troupe.Diagnostic
-	var err error
-	switch tc.Kind {
-	case "story":
-		_, diags, err = troupe.ReadStory(bytes.NewReader(input))
-	case "session":
-		_, diags, err = troupe.ReadSession(bytes.NewReader(input))
-	case "package":
-		var p *troupe.Package
-		if p, diags, err = troupe.ReadPackage(bytes.NewReader(input), int64(len(input))); p != nil {
-			_, diags, err = p.ReadSessions()
-		}
-	default:
-		return fmt.Errorf("unknown kind %q", tc.Kind)
-	}
-	if err != nil {
-		return err
-	}
-	return compareCodes(diags, expect.Codes)
-}
-
-// runCheck validates the case's documents as reading them does, then runs
-// every other check (conformance README section 3.4).
-func runCheck(c *testCase, expect *checkExpect) error {
 	st, s, diags, err := c.read()
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
-	diags = append(diags, troupe.Check(st, s)...)
-	if err := compareCodes(diags, expect.Codes); err != nil {
-		return err
+	if tc.Type == "check" {
+		var want checkExpect
+		decodeFixture(t, tc.Expect, &want)
+		compareDiagnostics(t, diags, want)
+		return
 	}
-	for _, want := range expect.Includes {
-		if !slices.ContainsFunc(diags, func(d troupe.Diagnostic) bool {
-			return string(d.Code) == want.Code && d.Location() == want.At
-		}) {
-			return fmt.Errorf("no %s at %s; diagnostics %v", want.Code, want.At, diags)
-		}
+	if len(diags) > 0 {
+		t.Fatalf("nonconforming fixture: %v", diags)
 	}
-	return nil
-}
-
-// runState compares the state at a message, flattened, with expect, a
-// subset of it, and checks that the state keys absent lists aren't in it
-// (conformance README section 3.1).
-func runState(c *testCase, tc test, expect map[string]jsontext.Value) error {
-	play, _, err := c.play()
+	play, err := troupe.NewPlay(st, s)
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
+	if s == nil {
+		s = &troupe.Session{Header: troupe.SessionHeader{Scenario: st.Scenarios[0].ID}}
+	}
+	at := cmp.Or(tc.At, s.Head())
 	state := play.Initial()
-	if tc.At != "" {
-		if state, err = play.StateAt(tc.At); err != nil {
-			return err
-		}
-	}
-	flat := values(state)
-	for key, want := range expect {
-		got, ok := flat[key]
-		if !ok {
-			return fmt.Errorf("%s isn't in the state %v", key, flat)
-		}
-		equal, err := sameJSON(got, want)
+	if at != "" {
+		state, err = play.StateAt(at)
 		if err != nil {
-			return err
-		}
-		if !equal {
-			return fmt.Errorf("%s is %v, want %s", key, got, want)
+			t.Fatal(err)
 		}
 	}
-	for _, key := range tc.Absent {
-		if _, ok := flat[key]; ok {
-			return fmt.Errorf("%s is in the state", key)
+	var indices []int
+	var chances map[string]float64
+	switch tc.Draws.Kind() {
+	case '[':
+		decodeFixture(t, tc.Draws, &indices)
+	case '{':
+		decodeFixture(t, tc.Draws, &chances)
+	}
+	draws.Random = func(n int) int {
+		if len(indices) == 0 || indices[0] < 0 || indices[0] >= n {
+			t.Fatalf("unexpected draw among %d options, remaining %v", n, indices)
 		}
+		index := indices[0]
+		indices = indices[1:]
+		return index
 	}
-	return nil
-}
-
-// runKnows compares who knows a part of a message with expect (conformance
-// README section 3.5).
-func runKnows(c *testCase, tc test, expect []string) error {
-	play, s, err := c.play()
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(s.Messages, func(m troupe.Message) bool { return m.ID == tc.Message })
-	if i < 0 {
-		return fmt.Errorf("no message %s", tc.Message)
-	}
-	m := &s.Messages[i]
-	before := play.Initial()
-	if m.Parent != "" {
-		if before, err = play.StateAt(m.Parent); err != nil {
-			return err
+	draws.Chance = func(ref string) float64 {
+		v, ok := chances[ref]
+		if !ok {
+			t.Fatalf("unexpected chance draw for %s", ref)
 		}
+		delete(chances, ref)
+		return v
 	}
-	var part int
-	if err := json.Unmarshal(tc.Part, &part); err != nil {
-		return err
-	}
-	if got := play.KnownBy(before, m)[part]; !slices.Equal(got, expect) {
-		return fmt.Errorf("known by %q, want %q", got, expect)
-	}
-	return nil
-}
-
-// runMacro compares rendered text with expect: the test's text, or a
-// message part's as it is shown (conformance README section 3.2). Picks in
-// these tests have one option or are chosen already, so any source will do.
-func runMacro(c *testCase, tc test, expect string) error {
-	play, s, err := c.play()
-	if err != nil {
-		return err
-	}
-	r := rand.New(rand.NewPCG(0, 0)) //nolint:gosec // G404: a seeded source makes the test reproducible
-	var got string
-	if tc.Part != nil {
-		var part struct {
-			Message string `json:"message"`
-			Index   int    `json:"index"`
+	t.Cleanup(func() {
+		if len(indices)+len(chances) > 0 {
+			t.Errorf("unused draws: %v %v", indices, chances)
 		}
-		if err := json.Unmarshal(tc.Part, &part, json.RejectUnknownMembers(true)); err != nil {
-			return err
-		}
-		i := slices.IndexFunc(s.Messages, func(m troupe.Message) bool { return m.ID == part.Message })
-		if i < 0 {
-			return fmt.Errorf("no message %s", part.Message)
-		}
-		m := &s.Messages[i]
-		before := play.Initial()
-		if m.Parent != "" {
-			if before, err = play.StateAt(m.Parent); err != nil {
-				return err
+	})
+	message := func(id string) *troupe.Message {
+		for i := range s.Messages {
+			if s.Messages[i].ID == id {
+				return &s.Messages[i]
 			}
 		}
-		got = play.RenderParts(before, m, r)[part.Index].Text
-	} else {
-		ctx := troupe.RenderContext{Char: tc.Char, Owner: tc.Owner, Narrator: tc.Narrator, State: play.Initial()}
-		if tc.At != "" {
-			if ctx.State, err = play.StateAt(tc.At); err != nil {
-				return err
-			}
-		}
-		got = play.Render(tc.Text, ctx, r)
-	}
-	if got != expect {
-		return fmt.Errorf("rendered %q, want %q", got, expect)
-	}
-	return nil
-}
-
-// runCel evaluates a condition at the evaluation point at, for char, owned by
-// self and scanning scanDepth messages, and compares the result with expect:
-// a bool, or a CEL_ERROR (conformance README section 3.3).
-func runCel(c *testCase, tc test, expect any) error {
-	play, s, err := c.play()
-	if err != nil {
-		return err
-	}
-	self, scanDepth := tc.Self, troupe.DefaultScanDepth
-	if self == "" {
-		self = c.scenario(s)
-	}
-	if tc.ScanDepth != nil {
-		scanDepth = *tc.ScanDepth
-	}
-	var path []troupe.Message
-	if tc.At != "" {
-		if path, err = pathTo(s, tc.At); err != nil {
-			return err
-		}
-	}
-	got, err := play.PointAt(play.Initial(), path, tc.Char).Eval(tc.Expr, self, scanDepth)
-	if want, ok := expect.(*celError); ok {
-		if err == nil || !want.CheckError {
-			return fmt.Errorf("%s compiles, want a CEL_ERROR", tc.Expr)
-		}
+		t.Fatalf("unknown message %s", id)
 		return nil
 	}
+	owner := func(id string) string {
+		switch id {
+		case "", s.Header.Scenario:
+			return "scenarios/" + s.Header.Scenario
+		case "session":
+			return id
+		}
+		for _, chars := range [][]troupe.Character{st.Characters, s.Header.Characters} {
+			for _, ch := range chars {
+				if ch.ID == id {
+					return "characters/" + id
+				}
+			}
+		}
+		return "worlds/" + id
+	}
+	var got any
+	switch tc.Type {
+	case "state":
+		var want map[string]jsontext.Value
+		decodeFixture(t, tc.Expect, &want)
+		flat := values(state)
+		for key, val := range want {
+			x, ok := flat[key]
+			if same, err := sameJSON(x, val); !ok || err != nil || !same {
+				t.Errorf("%s is %v, want %s (%v)", key, x, val, err)
+			}
+		}
+		for _, key := range tc.Absent {
+			if _, ok := flat[key]; ok {
+				t.Errorf("%s is in the state", key)
+			}
+		}
+		return
+	case "knows":
+		if tc.Character != "" {
+			got = state.CharacterKnownBy(tc.Character, tc.Field)
+			break
+		}
+		m := message(tc.Message)
+		before := play.Initial()
+		if m.Parent != "" {
+			before, err = play.StateAt(m.Parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		var part int
+		decodeFixture(t, tc.Part, &part)
+		got = play.KnownBy(before, m)[part]
+	case "macro":
+		if tc.Part != nil {
+			var part struct {
+				Message string `json:"message"`
+				Index   int    `json:"index"`
+			}
+			decodeFixture(t, tc.Part, &part)
+			got = message(part.Message).Content[part.Index].Text
+			break
+		}
+		ctx := troupe.RenderContext{Owner: owner(tc.Owner), State: state, EntryID: tc.Text}
+		switch {
+		case tc.Notes != "":
+			ctx.Char = tc.Notes
+		case tc.For == "narrator":
+			ctx.Narrator = true
+		default:
+			ctx.Char = tc.For
+		}
+		got = play.Render(tc.Text, ctx, draws)
+	case "condition", "active":
+		recent, err := pathTo(s, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		char := cmp.Or(tc.Char, tc.For)
+		if char == "narrator" {
+			char = ""
+		}
+		point := play.PointAt(play.Initial(), recent, char)
+		if tc.Type == "condition" {
+			result, err := point.Eval(tc.Expr, owner(tc.Self))
+			if err != nil {
+				got = map[string]bool{"checkError": true}
+			} else {
+				got = result
+			}
+		} else {
+			var refs, session []string
+			for _, e := range point.Active(tc.Retrieved, draws) {
+				if strings.HasPrefix(e.Ref(), "session/") {
+					session = append(session, e.Ref())
+				} else {
+					refs = append(refs, e.Ref())
+				}
+			}
+			slices.Sort(refs)
+			got = append(refs, session...)
+		}
+	case "root":
+		root, err := play.Root(tc.Opening, tc.Players, tc.Set, nil, draws.Random)
+		if err != nil {
+			if !reflect.DeepEqual(root, troupe.Message{}) {
+				t.Fatal("failed root returned a partial message")
+			}
+			got = map[string]bool{"writeError": true}
+		} else {
+			got = struct {
+				Set     map[string]jsontext.Value `json:"set"`
+				Content []troupe.Part             `json:"content,omitempty"`
+			}{root.Set, root.Content}
+		}
+	default:
+		t.Fatalf("unknown test type %s", tc.Type)
+	}
+	if same, err := sameJSON(got, tc.Expect); err != nil || !same {
+		data, _ := json.Marshal(got)
+		t.Errorf("got %s, want %s (%v)", data, tc.Expect, err)
+	}
+}
+
+func compareDiagnostics(t *testing.T, diags []troupe.Diagnostic, want checkExpect) {
+	t.Helper()
+	if err := compareCodes(diags, want.Codes); err != nil {
+		t.Error(err)
+	}
+	if n := distinct(diags); !incomplete(diags) && n < want.Failures {
+		t.Errorf("%d failures, want %d", n, want.Failures)
+	}
+	// Only the incomplete document may lack listed failures (section 3.4).
+	documents := map[bool][]troupe.Diagnostic{} // the session's under true
+	for _, d := range diags {
+		documents[d.Line > 0] = append(documents[d.Line > 0], d)
+	}
+	for _, ds := range documents {
+		if n := distinct(ds); incomplete(ds) && n < 1000 {
+			t.Errorf("incomplete after %d failures", n)
+		}
+	}
+	for _, w := range want.Includes {
+		ds := documents[!strings.HasPrefix(w.At, "/")]
+		if !incomplete(ds) && !slices.ContainsFunc(ds, func(d troupe.Diagnostic) bool { return string(d.Code) == w.Code && d.Location() == w.At }) {
+			t.Errorf("no %s at %s in %v", w.Code, w.At, diags)
+		}
+	}
+	for name, codes := range want.Documents {
+		var ds []troupe.Diagnostic
+		for _, d := range diags {
+			if d.File == name {
+				ds = append(ds, d)
+			}
+		}
+		if err := compareCodes(ds, codes); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func runParse(t *testing.T, tc test) {
+	t.Helper()
+	var want checkExpect
+	decodeFixture(t, tc.Expect, &want)
+	input := []byte(tc.Text)
+	var err error
+	if tc.Base64 != "" {
+		input, err = base64.StdEncoding.DecodeString(tc.Base64)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	version := cmp.Or(tc.Reader, troupe.Version)
+	var st *troupe.Story
+	var s *troupe.Session
+	var pkg *troupe.Package
+	var ds []troupe.Diagnostic
+	r := bytes.NewReader(input)
+	switch tc.Kind {
+	case "story":
+		st, ds, err = troupe.ReadStoryAs(r, version)
+	case "session":
+		s, ds, err = troupe.ReadSessionAs(r, version)
+	case "package":
+		pkg, ds, err = troupe.ReadPackageAs(r, r.Size(), version)
+		if want.Package != "" && (pkg == nil || pkg.SessionPackage != (want.Package == "session")) {
+			t.Fatalf("want %s package, diagnostics %v", want.Package, ds)
+		}
+		if pkg != nil {
+			st = pkg.Story
+		}
+		if err == nil && pkg != nil && pkg.SessionPackage {
+			var sds []troupe.Diagnostic
+			s, sds, err = pkg.ReadSession()
+			ds = append(ds, sds...)
+		}
+	default:
+		t.Fatalf("unknown kind %s", tc.Kind)
+	}
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
-	if want := *expect.(*bool); got != want {
-		return fmt.Errorf("%s is %v, want %v", tc.Expr, got, want)
+	compareDiagnostics(t, ds, want)
+	if !want.Rewrite || t.Failed() {
+		return
 	}
-	return nil
+
+	// Compare the entire rewritten artifact with the original, independently
+	// of the fields understood by the typed model (protocol 3.6).
+	var data bytes.Buffer
+	var archive *troupe.PackageWriter
+	var files []string
+	if pkg != nil {
+		archive = troupe.NewPackageWriter(&data)
+		files = append([]string{}, pkg.Files...)
+		if st != nil {
+			files = append(files, "story.json")
+		}
+	}
+	create := func(name string) io.Writer {
+		if archive == nil {
+			return &data
+		}
+		w, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	if st != nil {
+		st.Name = "Edited"
+		b, err := troupe.WriteStoryAs(st, version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = create("story.json").Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s != nil {
+		s.Header.Name = "Edited"
+		if err := troupe.WriteSessionAs(create("session.jsonl"), s, files, version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if archive == nil {
+		saved := compareDocument(t, tc.Kind, input, data.Bytes(), version)
+		if tc.Kind == "story" {
+			_, ds, err = troupe.ReadStoryAs(&data, saved)
+		} else {
+			_, ds, err = troupe.ReadSessionAs(&data, saved)
+		}
+		// Only the newer fixtures define annotation, on the root and
+		// nested objects. Its value was checked in the complete JSON.
+		if saved != version {
+			ds = slices.DeleteFunc(ds, func(d troupe.Diagnostic) bool {
+				return d.Code == troupe.CodeSchema && strings.HasSuffix(d.Pointer, "/annotation")
+			})
+		}
+		if err != nil || len(ds) > 0 {
+			t.Fatal(err, ds)
+		}
+		return
+	}
+	for _, name := range pkg.Files {
+		f, err := pkg.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(create(name), f); err != nil {
+			t.Fatal(err)
+		}
+		if err = f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	saved, ds, err := troupe.ReadPackageAs(bytes.NewReader(data.Bytes()), int64(data.Len()), version)
+	if err != nil || len(ds) > 0 {
+		t.Fatal(err, ds)
+	}
+	if s != nil {
+		if _, ds, err = saved.ReadSession(); err != nil || len(ds) > 0 {
+			t.Fatal(err, ds)
+		}
+	}
+	before, after := unpack(t, input), unpack(t, data.Bytes())
+	if !slices.Equal(slices.Sorted(maps.Keys(before)), slices.Sorted(maps.Keys(after))) {
+		t.Fatal("package members changed")
+	}
+	for name, original := range before {
+		switch name {
+		case "story.json":
+			compareDocument(t, "story", original, after[name], version)
+		case "session.jsonl":
+			compareDocument(t, "session", original, after[name], version)
+		default:
+			if !bytes.Equal(original, after[name]) {
+				t.Errorf("%s changed", name)
+			}
+		}
+	}
+}
+
+func unpack(t *testing.T, data []byte) map[string][]byte {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]byte{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[f.Name], err = io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = r.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+func compareDocument(t *testing.T, kind string, before, after []byte, version string) string {
+	t.Helper()
+	lines := func(b []byte) [][]byte {
+		if kind == "story" {
+			return [][]byte{b}
+		}
+		return bytes.Split(bytes.TrimSuffix(b, []byte("\n")), []byte("\n"))
+	}
+	orig, saved := lines(before), lines(after)
+	if len(orig) != len(saved) {
+		t.Fatal("line count changed")
+	}
+	var savedVersion string
+	for i, line := range orig {
+		var want, got map[string]any
+		decodeFixture(t, line, &want)
+		decodeFixture(t, saved[i], &got)
+		if i == 0 {
+			minor := func(v string) int {
+				_, m, _ := strings.Cut(v, ".")
+				n, err := strconv.Atoi(m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return n
+			}
+			if minor(version) > minor(want["troupe"].(string)) {
+				want["troupe"] = version
+			}
+			savedVersion = want["troupe"].(string)
+			want["name"] = "Edited"
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s line %d: got %s, want %v", kind, i+1, saved[i], want)
+		}
+	}
+	return savedVersion
 }
 
 // pathTo returns the messages of s on the path from a root to id.
@@ -386,16 +581,6 @@ func pathTo(s *troupe.Session, id string) ([]troupe.Message, error) {
 	return path, nil
 }
 
-// scenario returns the ID of the scenario the case plays: the session's, or
-// without one the story's first (conformance README section 2).
-func (c *testCase) scenario(s *troupe.Session) string {
-	if s != nil {
-		return s.Header.Scenario
-	}
-	st, _, _, _ := c.read()
-	return st.Scenarios[0].ID
-}
-
 // sameJSON reports whether got, encoded as JSON, equals want, comparing
 // numbers as doubles (conformance README section 3).
 func sameJSON(got any, want jsontext.Value) (bool, error) {
@@ -411,17 +596,6 @@ func sameJSON(got any, want jsontext.Value) (bool, error) {
 		return false, err
 	}
 	return reflect.DeepEqual(g, w), nil
-}
-
-// play returns the play of the case's story and session (conformance
-// README section 2), and the session.
-func (c *testCase) play() (*troupe.Play, *troupe.Session, error) {
-	st, s, _, err := c.read()
-	if err != nil {
-		return nil, nil, err
-	}
-	play, err := troupe.NewPlay(st, s)
-	return play, s, err
 }
 
 // read reads a fresh copy of the case's story and session, as conformance
@@ -487,14 +661,7 @@ func (c *testCase) readSession() (*troupe.Session, []troupe.Diagnostic, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	s, diags, err := troupe.ReadSession(bytes.NewReader(session))
-	if err != nil {
-		return nil, nil, err
-	}
-	if s == nil {
-		return nil, nil, fmt.Errorf("the session doesn't read: %v", diags)
-	}
-	return s, diags, nil
+	return troupe.ReadSession(bytes.NewReader(session))
 }
 
 // readPackage reads the package whose story.json the case names, zipped from
@@ -522,22 +689,11 @@ func (c *testCase) readPackage() (*troupe.Story, *troupe.Session, []troupe.Diagn
 	if p == nil {
 		return nil, nil, nil, fmt.Errorf("the package doesn't read: %v", diags)
 	}
-	sessions, diags, err := p.ReadSessions()
-	if err != nil {
-		return nil, nil, nil, err
+	if c.SessionFile != "" {
+		s, sdiags, err := p.ReadSession()
+		return p.Story, s, append(diags, sdiags...), err
 	}
-	if sessions == nil {
-		return nil, nil, nil, fmt.Errorf("the package's sessions don't read: %v", diags)
-	}
-	if c.SessionFile == "" {
-		return p.Story, nil, diags, nil
-	}
-	name := strings.TrimPrefix(c.file(c.SessionFile), dir+"/")
-	s := sessions[name]
-	if s == nil {
-		return nil, nil, nil, fmt.Errorf("no session %s in the package", name)
-	}
-	return p.Story, s, diags, nil
+	return p.Story, nil, diags, nil
 }
 
 // file returns the path within spec of a file the case names.
@@ -556,16 +712,36 @@ func withVersion(doc jsontext.Value) ([]byte, error) {
 	return json.Marshal(members)
 }
 
-// compareCodes compares the sorted, distinct codes of diags with want.
-func compareCodes(diags []troupe.Diagnostic, want []string) error {
-	got := []string{}
+func incomplete(diags []troupe.Diagnostic) bool {
+	return slices.ContainsFunc(diags, func(d troupe.Diagnostic) bool { return d.Incomplete })
+}
+
+// distinct counts pairs of a code and a location (section 3.6).
+func distinct(diags []troupe.Diagnostic) int {
+	seen := map[troupe.Diagnostic]bool{}
 	for _, d := range diags {
-		got = append(got, string(d.Code))
+		d.Incomplete = false
+		seen[d] = true
 	}
-	slices.Sort(got)
-	got = slices.Compact(got)
-	if !slices.Equal(got, want) {
-		return fmt.Errorf("codes %v, want %v; diagnostics %v", got, want, diags)
+	return len(seen)
+}
+
+// Section 3.4 permits secondary diagnostics, and an incomplete report to lack
+// codes, except for unreadable input and version failures, for which Format
+// 15.3 requires a single code.
+func compareCodes(diags []troupe.Diagnostic, want []string) error {
+	got := map[string]bool{}
+	for _, d := range diags {
+		got[string(d.Code)] = true
+	}
+	if len(want) == 0 && len(got) > 0 {
+		return fmt.Errorf("want no diagnostics, got %v", diags)
+	}
+	for _, code := range want {
+		single := code == "UNREADABLE" || strings.HasPrefix(code, "UNSUPPORTED")
+		if !got[code] && (single || !incomplete(diags)) || len(want) == 1 && single && len(got) != 1 {
+			return fmt.Errorf("want %v, got %v", want, diags)
+		}
 	}
 	return nil
 }
