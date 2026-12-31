@@ -467,15 +467,16 @@ func (v *Variable) contradictoryBounds() bool {
 // Format 8.5 checks authored values against the declaration. Values
 // recorded by a session survive changes to that declaration (Format 8.6).
 func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]int, raw jsontext.Value) {
-	// An unusable declaration cannot diagnose its defaults or writes.
-	if c.full || !v.hasType() || v.Type == "enum" && len(values) == 0 || v.contradictoryBounds() {
+	if c.full || !v.hasType() {
 		return
 	}
+	// Impossible bounds or missing choices still leave the type known.
+	checkRange := !v.contradictoryBounds() && (v.Type != "enum" || len(values) > 0)
 	checkValue := func(q jsontext.Pointer, val jsontext.Value) {
 		// The schema checks set items and uniqueness. Only membership
 		// in the variable's list of choices depends on the declaration.
 		if v.Type == "set" && val.Kind() == '[' {
-			if values == nil {
+			if len(values) == 0 {
 				return
 			}
 			var items []string
@@ -489,7 +490,7 @@ func (c *checker) authored(p jsontext.Pointer, v *Variable, values map[string]in
 		}
 		var x any
 		_ = json.Unmarshal(val, &x)
-		if _, ok := keyValue(v, values, x, true); !ok {
+		if _, ok := keyValue(v, values, x, checkRange); !ok {
 			c.report(CodeInvalidValue, q)
 		} else if v.Type == "character" {
 			c.character(x.(string), q)

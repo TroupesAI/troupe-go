@@ -239,10 +239,14 @@ func TestReadIndependentFailures(t *testing.T) {
 
 	// A bad cast key and its bad value share a pointer.
 	_, ds, err := troupe.ReadStory(strings.NewReader(`{"troupe":"0.16","kind":"story","scenarios":[{"id":"s","variables":[
-		{"id":"a","type":"int","description":"x","per":"cast","initialFor":{"ghost":false}}]}]}`))
+		{"id":"a","type":"int","description":"x","min":2,"max":1,"per":"cast","initialFor":{"ghost":false,"you":1}},
+		{"id":"b","type":"enum","description":"x","initial":false}]}]}`))
 	if err != nil || !slices.Equal(locations(ds), []string{
 		"INVALID_VALUE /scenarios/0/variables/0/initialFor/ghost",
 		"UNKNOWN_REFERENCE /scenarios/0/variables/0/initialFor/ghost",
+		"INVALID_VALUE /scenarios/0/variables/0/min",
+		"SCHEMA /scenarios/0/variables/1",
+		"INVALID_VALUE /scenarios/0/variables/1/initial",
 	}) {
 		t.Error(err, ds)
 	}
