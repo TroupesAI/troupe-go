@@ -184,12 +184,26 @@ func (s State) All() iter.Seq2[StateKey, any] {
 	}
 }
 
+// WorldLocation pairs a location with the world that defines it. For
+// l.Description, pass "worlds/"+l.World.ID to State.Render (Format 8.2, 9).
+type WorldLocation struct {
+	*Location
+	World *World
+}
+
+// Locations yields every location after header replacements (Format 6.4,
+// 11.2). It visits worlds in Play.Worlds order, then unused story worlds
+// in story order, keeping each world's location order.
+func (pl *Play) Locations() iter.Seq[WorldLocation] {
+	return slices.Values(pl.scope.locations)
+}
+
 // Within returns the scene's location and its ancestors, innermost first,
 // stopping before any unknown location or repeated ID (Format 10.1).
-func (s State) Within() []*Location {
-	var out []*Location
+func (s State) Within() []WorldLocation {
+	var out []WorldLocation
 	for _, id := range s.within() {
-		if l := s.scope.all.locations[id]; l != nil {
+		if l, ok := s.scope.all.locations[id]; ok {
 			out = append(out, l)
 		}
 	}
@@ -207,8 +221,8 @@ func (s State) within() []string {
 	for id := s.s.location; id != "" && !seen[id]; {
 		seen[id] = true
 		out = append(out, id)
-		l := s.scope.all.locations[id]
-		if l == nil {
+		l, ok := s.scope.all.locations[id]
+		if !ok {
 			break
 		}
 		id = l.Parent

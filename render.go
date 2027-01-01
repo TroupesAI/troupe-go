@@ -132,7 +132,7 @@ func (c renderContext) write(out *expansion, t macro.Token) bool {
 			return out.put(s.CharacterName(s.s.player))
 		}
 	case macro.Location:
-		if l := s.scope.all.locations[s.s.location]; l != nil {
+		if l, ok := s.scope.all.locations[s.s.location]; ok {
 			return out.put(l.Name)
 		}
 		return out.put(s.s.location)

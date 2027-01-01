@@ -459,7 +459,7 @@ func (c *checker) opening(p jsontext.Pointer, set map[string]jsontext.Value, sc 
 			}
 		case "scene.location":
 			var id string
-			if json.Unmarshal(raw, &id) == nil && macro.IsAuthorID(id) && c.locations[id] == nil {
+			if json.Unmarshal(raw, &id) == nil && macro.IsAuthorID(id) && c.locations[id].Location == nil {
 				c.report(CodeUnknownReference, q)
 			}
 		case "scene.players": // forbidden by the schema
@@ -548,7 +548,7 @@ func (pl *Play) CheckChanges(before State, by string, set map[string]jsontext.Va
 			var id string
 			if raw.Kind() != '"' || json.Unmarshal(raw, &id) != nil {
 				report(CodeInvalidValue, p)
-			} else if id != "" && names.locations[id] == nil {
+			} else if id != "" && names.locations[id].Location == nil {
 				report(CodeUnknownReference, p)
 			}
 			continue

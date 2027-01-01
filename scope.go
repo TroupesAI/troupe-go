@@ -16,6 +16,7 @@ type scope struct {
 	header      map[string]bool
 	worlds      map[string]*World
 	worldIDs    []string
+	locations   []WorldLocation
 	bindings    []*binding
 	byName      map[string]*binding
 	openingCast []string
@@ -34,11 +35,11 @@ type binding struct {
 type names struct {
 	characters map[string]*Character
 	worlds     map[string]*World
-	locations  map[string]*Location
+	locations  map[string]WorldLocation
 }
 
 func newNames(st *Story, s *Session) *names {
-	n := &names{characters: map[string]*Character{}, worlds: map[string]*World{}, locations: map[string]*Location{}}
+	n := &names{characters: map[string]*Character{}, worlds: map[string]*World{}, locations: map[string]WorldLocation{}}
 	// Header definitions win, and replacing a world removes all its
 	// locations before individual locations are matched (Format 11.2).
 	if s != nil {
@@ -54,7 +55,7 @@ func (n *names) add(characters []Character, worlds []World) {
 			n.characters[c.ID] = &characters[i]
 		}
 	}
-	replaced := func(l Location) bool { return n.locations[l.ID] != nil }
+	replaced := func(l Location) bool { return n.locations[l.ID].Location != nil }
 	for i := range worlds {
 		w := &worlds[i]
 		if n.worlds[w.ID] != nil {
@@ -67,8 +68,8 @@ func (n *names) add(characters []Character, worlds []World) {
 		}
 		n.worlds[w.ID] = w
 		for j, l := range w.Locations {
-			if n.locations[l.ID] == nil {
-				n.locations[l.ID] = &w.Locations[j]
+			if !replaced(l) {
+				n.locations[l.ID] = WorldLocation{&w.Locations[j], w}
 			}
 		}
 	}
@@ -88,7 +89,8 @@ func newScope(st *Story, s *Session, i int) *scope {
 		openingKeys: map[string]bool{},
 	}
 	if i < 0 {
-		// A lost scenario has neither a default cast nor story worlds (Format 11.6).
+		// With no scenario the cast starts empty and only header worlds
+		// are in use (Format 11.6).
 		sc.scenario = &Scenario{ID: s.Header.Scenario, Cast: []CastMember{}, Worlds: &[]string{}}
 	} else {
 		sc.scenario = &st.Scenarios[i]
@@ -126,6 +128,7 @@ func newScope(st *Story, s *Session, i int) *scope {
 		}
 	}
 	sc.bind(sc.scenario.ID, sc.scenario.own())
+	sc.locations = make([]WorldLocation, 0, len(sc.all.locations))
 	addWorld := func(id string, inUse bool) {
 		w := sc.all.worlds[id]
 		if w == nil || sc.worlds[id] != nil {
@@ -134,6 +137,9 @@ func newScope(st *Story, s *Session, i int) *scope {
 		if inUse {
 			sc.worldIDs = append(sc.worldIDs, id)
 			sc.worlds[id] = w
+		}
+		for _, l := range w.Locations {
+			sc.locations = append(sc.locations, sc.all.locations[l.ID])
 		}
 		sc.bind(id, w.own())
 	}

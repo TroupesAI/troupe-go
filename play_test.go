@@ -56,18 +56,44 @@ func values(s troupe.State) map[string]any {
 	return out
 }
 
-func TestWithin(t *testing.T) {
+func TestLocations(t *testing.T) {
 	play, s := readPlay(t, `{"troupe":"0.16","kind":"story",
-		"worlds":[{"id":"sea","name":"Sea","locations":[{"id":"ship","name":"The Gull"}]}],
+		"worlds":[
+			{"id":"sea","name":"Sea",
+				"variables":[{"id":"tide","type":"string","description":"d","initial":"low"}],
+				"entries":[{"id":"storm","text":"Storm."}],
+				"locations":[
+					{"id":"bay","name":"Bay","parent":"port","description":"[{{own.tide}}]"},
+					{"id":"port","name":"Old port"},
+					{"id":"reef","name":"Reef","parent":"bay"},
+					{"id":"ship","name":"The Gull"}]},
+			{"id":"coast","name":"Coast","locations":[{"id":"fort","name":"Fort"}]}],
 		"scenarios":[{"id":"s","worlds":[]}]}`,
-		`{"troupe":"0.16","kind":"session","id":"x","scenario":"s","worlds":[{"id":"below","name":"Below","locations":[{"id":"hold","name":"The hold","parent":"ship"}]}]}`,
-		`{"id":"1","from":"system","set":{"scene.location":"hold","scene.present":[],"scene.players":[]}}`)
-	var names []string
-	for _, l := range play.Apply(play.Initial(), &s.Messages[0]).Within() {
-		names = append(names, l.Name)
+		`{"troupe":"0.16","kind":"session","id":"x","scenario":"s","worlds":[{"id":"coast","name":"New coast",`+
+			`"variables":[{"id":"tide","type":"string","description":"d","initial":"high"}],`+
+			`"locations":[{"id":"port","name":"New port","parent":"reef","description":"[{{own.tide}}]"}]}]}`,
+		`{"id":"1","from":"system","set":{"scene.location":"bay","scene.present":[],"scene.players":[]}}`)
+	var all []string
+	for l := range play.Locations() {
+		all = append(all, l.World.ID+"/"+l.ID)
 	}
-	if !slices.Equal(names, []string{"The hold", "The Gull"}) {
-		t.Errorf("locations across documents: %v", names)
+	if want := []string{"coast/port", "sea/bay", "sea/reef", "sea/ship"}; !slices.Equal(all, want) {
+		t.Errorf("locations %v, want %v", all, want)
+	}
+	p := play.PointAt(play.Initial(), s.Messages, "")
+	state := p.State()
+	var within []string
+	for _, l := range state.Within() {
+		within = append(within, l.World.Name+"/"+l.Name+state.Render(l.Description, "worlds/"+l.World.ID, ""))
+	}
+	if want := []string{"Sea/Bay[]", "New coast/New port[high]", "Sea/Reef"}; !slices.Equal(within, want) {
+		t.Errorf("within %v, want %v", within, want)
+	}
+	if worlds := play.Worlds(); len(worlds) != 1 || worlds[0].ID != "coast" {
+		t.Errorf("worlds in use: %v", worlds)
+	}
+	for owner, e := range p.Applicable() {
+		t.Errorf("unexpected entry %s/%s", owner, e.ID)
 	}
 }
 
